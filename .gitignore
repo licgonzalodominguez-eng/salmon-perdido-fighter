@@ -7,3 +7,6 @@ assets/_*.png
 
 # fuentes originales de los personajes: quedan en disco, no en git (pesan y se re-generan)
 assets/source/
+
+# ejecutable compilado del launcher (se regenera)
+dist/*.exe

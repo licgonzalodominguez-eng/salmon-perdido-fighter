@@ -26,6 +26,9 @@ def mapfor(ids, folder, ext):
     return out
 
 parts = mapfor(IDS, SPRITES, ".png")
+POSES = os.path.join(SPRITES, "poses")
+pose_ids = sorted(os.path.splitext(n)[0] for n in os.listdir(POSES) if n.endswith(".png")) if os.path.isdir(POSES) else []
+parts += mapfor(pose_ids, POSES, ".png")
 stage_parts = mapfor(STAGE_IDS, STAGES_DIR, ".jpg")
 inject = ("<script>window.SPRITE_DATA={" + ",".join(parts) + "};"
           + "window.STAGE_DATA={" + ",".join(stage_parts) + "};</script>\n")

@@ -41,8 +41,8 @@
   #touch [data-k=left]{left:4px;bottom:66px}
   #touch [data-k=down]{left:66px;bottom:4px}
   #touch [data-k=right]{left:128px;bottom:66px}
-  #touch [data-k=punch]{right:66px;bottom:128px}
-  #touch [data-k=kick]{right:4px;bottom:66px}
+  #touch [data-k=punch2]{right:66px;bottom:128px}
+  #touch [data-k=kick2]{right:4px;bottom:66px}
   #touch [data-k=block]{right:128px;bottom:66px}
   #touch [data-k=special]{right:66px;bottom:4px;border-color:#4ad6ff;color:#4ad6ff}
   .rotate{position:absolute;left:0;right:0;top:0;z-index:6;display:none;
@@ -83,21 +83,23 @@
           <button data-k="right" aria-label="derecha">▶</button>
         </div>
         <div class="acts">
-          <button data-k="punch" aria-label="golpe">P</button>
-          <button data-k="kick" aria-label="patada">K</button>
+          <button data-k="punch2" aria-label="golpe">P</button>
+          <button data-k="kick2" aria-label="patada">K</button>
           <button data-k="block" aria-label="bloquear">B</button>
           <button data-k="special" aria-label="especial">★</button>
         </div>
       </div>
       <div class="rotate">Girá el teléfono para jugar ↺</div>
-      <button id="exitBtn" title="Salir de la pelea">✕</button>
+      <button id="exitBtn" title="Menú (ESC)">☰</button>
     </div>
   </div>
   <button id="touchToggle" title="Controles en pantalla">📱</button>
   <div class="hint">
-    Controles por defecto — <b>P1</b>: ←/→ · ↑ · ↓ · I golpe · O patada · J bloquear · K especial &nbsp;|&nbsp;
-    <b>P2</b>: A/D · W · S · 1 · 2 · 3 · 4<br>
-    Enter confirmar · M silenciar · P pausa · R reiniciar &nbsp;·&nbsp; <b>se pueden cambiar en el menú → CONTROLES</b>
+    <b>P1</b>: flechas mover · Q/W/E golpe suave/medio/fuerte · A/S/D patada suave/media/fuerte · X especial · C especial 2 · Z bloquear · V arrojadizo<br>
+    <b>P2</b>: I J K L mover · Y/U/O golpes · B/N/, patadas · . especial · / especial 2 · H bloquear · ; arrojadizo<br>
+    <b>Especiales (gratis)</b>: ← → + golpe · ↓ ← + patada · ↓ → + golpe (flechas hacia el rival) · con BLOQUEO apretado salen <b>mejorados</b> (½ barra) · lista completa en la pausa<br>
+    ↓+patada barrido (bajo) · ↓+golpe fuerte uppercut · ↓+golpe suave arrojadizo · Z+↓ bloqueo bajo · ↑+dirección mortal · atajos con barra: X · ↓+X · →+X<br>
+    ESC o ☰ menú (pausa / elegir personaje / menú principal) · M silenciar · P pausa · R reiniciar &nbsp;·&nbsp; <b>se pueden cambiar en el menú → CONTROLES</b>
   </div>
 
 <script>
@@ -130,7 +132,66 @@ function tone(freq, dur, type = "square", vol = 0.05, slideTo = null) {
     o.start(t); o.stop(t + dur);
   } catch (e) {}
 }
+// voz de luchador: diente de sierra + dos formantes (vocal), para gritos y quejidos
+let lastVoiceT = 0;
+function vocal(hz, dur, vol, f1, f2, slide) {
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime;
+    const o = actx.createOscillator(); o.type = "sawtooth";
+    o.frequency.setValueAtTime(hz, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(40, hz * slide), t + dur);
+    const lfo = actx.createOscillator(), lg = actx.createGain();      // vibrato
+    lfo.frequency.value = 22; lg.gain.value = hz * 0.03; lfo.connect(lg); lg.connect(o.frequency);
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const fr of [f1, f2]) {
+      const b = actx.createBiquadFilter(); b.type = "bandpass"; b.frequency.value = fr; b.Q.value = 5;
+      o.connect(b); b.connect(g);
+    }
+    g.connect(actx.destination);
+    o.start(t); lfo.start(t); o.stop(t + dur + 0.03); lfo.stop(t + dur + 0.03);
+  } catch (e) {}
+}
+// locutor tipo Mortal Kombat (voz grave del navegador)
+const ann = {
+  say(text) {
+    if (muted || !("speechSynthesis" in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US"; u.pitch = 0.05; u.rate = 0.7; u.volume = 1;
+      const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
+      const m = vs.find((v) => /david|mark|guy|daniel|george|male|alex|fred/i.test(v.name)) || vs[0];
+      if (m) u.voice = m;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  },
+};
 const sfx = {
+  shout(id, prob, big) {                           // grito al atacar ("¡Hyah!")
+    const now = performance.now();
+    if (Math.random() > prob || now - lastVoiceT < 140) return;
+    lastVoiceT = now;
+    const v = VOICE[id] || VOICE.michiloco, hz = v.hz * (big ? 0.62 : 0.72);
+    vocal(hz, big ? 0.30 : 0.17, big ? 0.10 : 0.07, big ? 900 : 780, 1350, big ? 1.5 : 1.25);
+  },
+  pain(id, kind, dmg) {                            // quejido al recibir golpe
+    const now = performance.now();
+    const hard = kind === "heavy" || kind === "hpunch" || kind === "mkick" || kind === "upper" || kind === "clow" || kind === "dash" || kind === "grab" || kind === "projectile" || kind === "riposte" || dmg >= 10;
+    if (!hard && Math.random() > 0.45) return;
+    if (now - lastVoiceT < 100) return;
+    lastVoiceT = now;
+    const v = VOICE[id] || VOICE.michiloco;
+    vocal(v.hz * (hard ? 0.8 : 0.9), hard ? 0.34 : 0.15, hard ? 0.10 : 0.06, 650, 1100, hard ? 0.5 : 0.8);
+  },
+  scream(id) {                                     // grito largo del K.O. / fatality
+    const v = VOICE[id] || VOICE.michiloco;
+    vocal(v.hz * 0.95, 0.95, 0.11, 700, 1200, 0.35);
+  },
   swing: () => tone(180 + Math.random() * 40, 0.06, "sawtooth", 0.03),
   hit:   () => { tone(140, 0.09, "square", 0.06, 60); tone(320, 0.05, "triangle", 0.04); },
   heavy: () => { tone(90, 0.16, "sawtooth", 0.08, 40); },
@@ -304,14 +365,22 @@ const music = {
 const keys = {}, pressed = {};
 let captureCb = null;              // si está puesto, la próxima tecla se captura (remapeo)
 
-const DEFAULT_MAP1 = { left:"ArrowLeft", right:"ArrowRight", up:"ArrowUp", down:"ArrowDown", punch:"KeyI", kick:"KeyO", block:"KeyJ", special:"KeyK" };
-const DEFAULT_MAP2 = { left:"KeyA", right:"KeyD", up:"KeyW", down:"KeyS", punch:"Digit1", kick:"Digit2", block:"Digit3", special:"Digit4" };
+// P1 estilo Street Fighter: flechas + Q W E (puños suave/medio/fuerte) y A S D (patadas suave/media/fuerte)
+const DEFAULT_MAP1 = { left:"ArrowLeft", right:"ArrowRight", up:"ArrowUp", down:"ArrowDown",
+  punch:"KeyQ", punch2:"KeyW", punch3:"KeyE", kick:"KeyA", kick2:"KeyS", kick3:"KeyD",
+  special:"KeyX", special2:"KeyC", block:"KeyZ", throw:"KeyV" };
+// P2 en el mismo teclado: I J K L + Y U O (puños) / B N , (patadas)
+const DEFAULT_MAP2 = { left:"KeyJ", right:"KeyL", up:"KeyI", down:"KeyK",
+  punch:"KeyY", punch2:"KeyU", punch3:"KeyO", kick:"KeyB", kick2:"KeyN", kick3:"Comma",
+  special:"Period", special2:"Slash", block:"KeyH", throw:"Semicolon" };
 const MAP1 = { ...DEFAULT_MAP1 }, MAP2 = { ...DEFAULT_MAP2 };
 const ACTIONS = [
   ["left","Izquierda"], ["right","Derecha"], ["up","Saltar"], ["down","Agacharse"],
-  ["punch","Golpe"], ["kick","Patada"], ["block","Bloquear"], ["special","Especial"],
+  ["punch","Golpe suave"], ["punch2","Golpe medio"], ["punch3","Golpe fuerte"],
+  ["kick","Patada suave"], ["kick2","Patada media"], ["kick3","Patada fuerte"],
+  ["special","Especial"], ["special2","Especial 2"], ["block","Bloquear"], ["throw","Arrojadizo"],
 ];
-const CKEY = "sp-fighter-controls";
+const CKEY = "sp-fighter-controls-v3";
 function loadControls() {
   try {
     const s = JSON.parse(localStorage.getItem(CKEY) || "{}");
@@ -418,6 +487,12 @@ applyTouch(IS_TOUCH);
   const tapMenu = () => {
     if (["title", "versus", "roundend", "matchend"].includes(game.scene)) pressed["Enter"] = true;
   };
+  cv.addEventListener("pointerdown", (e) => {
+    if (!game.paused) return;
+    const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * H;
+    const i = Math.floor((y - (PAUSE_Y0 - 32)) / PAUSE_ROW);
+    if (i >= 0 && i < PAUSE_ITEMS.length) { game.pauseSel = i; pauseAction(i); }
+  });
   cv.addEventListener("pointerdown", tapMenu);
   cv.addEventListener("touchstart", tapMenu, { passive: true });
 
@@ -425,12 +500,13 @@ applyTouch(IS_TOUCH);
   const exitBtn = document.getElementById("exitBtn");
   const exitFight = (e) => {
     if (e) e.preventDefault();
-    pressed["Escape"] = true;
+    if (game.scene === "fight") pressed["Escape"] = true;       // en combate abre el menú de pausa
+    else goTitle();                                             // en cualquier otra pantalla vuelve al inicio
   };
   exitBtn.addEventListener("click", exitFight);
   exitBtn.addEventListener("touchstart", exitFight, { passive: false });
   function exitBtnTick() {
-    exitBtn.style.display = ["fight", "roundend", "stageselect"].includes(game.scene) ? "block" : "none";
+    exitBtn.style.display = game.scene !== "title" ? "block" : "none";
     requestAnimationFrame(exitBtnTick);
   }
   requestAnimationFrame(exitBtnTick);   // difiere hasta que `game` exista
@@ -445,6 +521,9 @@ function readInput(map) {
     left: !!keys[map.left], right: !!keys[map.right], up: !!keys[map.up], down: !!keys[map.down],
     block: !!keys[map.block],
     punch: !!pressed[map.punch], kick: !!pressed[map.kick], special: !!pressed[map.special],
+    throw: !!pressed[map.throw], special2: !!pressed[map.special2],
+    punch2: !!pressed[map.punch2], punch3: !!pressed[map.punch3],
+    kick2: !!pressed[map.kick2], kick3: !!pressed[map.kick3],
   };
 }
 const anyConfirm = () => pressed["Enter"] || pressed["Space"] || pressed[MAP1.punch] || pressed[MAP2.punch] || pressed["KeyF"] || pressed["Digit1"];
@@ -455,46 +534,93 @@ const ROSTER = [
     col:{fur:"#f1eee6", fur2:"#dcd6ea", accent:"#4a3d7a", trim:"#e8c24a", eyeL:"#4aa3ff", eyeR:"#f2b33a", nose:"#e59bb0"},
     stats:{hp:100, spd:1.00, pow:1.00, wt:1.00, jump:1.00},
     art:{ears:"cat", hat:"none", cape:"purpleTorn", body:"normal", fang:true},
+    th:{name:"Bomba de Tinta", shape:"energy", pcolor:"#a89bff", speed:330, vy:-330, g:1100, r:13, dmg:8, cd:1.1},
+    mv:{ light:{ startup:0.06, active:0.05, recovery:0.14, dmg:6, reach:[24,70], kb:130 },
+         heavy:{ startup:0.14, active:0.08, recovery:0.28, dmg:11, reach:[20,92], kb:260, pop:-80 } },
+    sp3:{name:"Salto Fantasma", kind:"teleport", smoke:"#a89bff", cost:34},
+    sp2:{name:"Capa Fantasma", kind:"dash", iframes:true, cost:30},
     sp:{name:"Bola de Energía", kind:"projectile", shape:"energy", pcolor:"#8f7fff", speed:470, r:16, dmg:11, cost:38} },
   { id:"lupita", name:"Lupita", tag:"Princesa Hechicera",
     col:{fur:"#fbf6ee", fur2:"#efe5d4", accent:"#c8237a", trim:"#e8c24a", eye:"#8a5bd0", nose:"#e89bb5"},
     stats:{hp:100, spd:0.86, pow:0.98, wt:0.95, jump:0.96},
     art:{ears:"cat", hat:"crownMagenta", cape:"magenta", body:"gown", staff:"orbMagenta", flip:true},
+    th:{name:"Chispa Rastrera", shape:"bolt", pcolor:"#ffe36b", speed:540, yo:42, r:10, dmg:7, cd:0.9},
+    mv:{ light:{ startup:0.08, active:0.05, recovery:0.17, dmg:5, reach:[28,84], kb:120, weapon:true },
+         heavy:{ startup:0.17, active:0.08, recovery:0.36, dmg:11, reach:[24,108], kb:250, pop:-70, weapon:true } },
+    sp3:{name:"Torbellino Real", kind:"rise", swirl:"#ff6fc0", cost:34},
+    sp2:{name:"Escudo de Salmón", kind:"counter", cost:34},
     sp:{name:"Rayo del Báculo", kind:"projectile", shape:"bolt", pcolor:"#ffe36b", speed:560, r:11, dmg:10, cost:40} },
   { id:"bruce", name:"Bruce", tag:"Gato Aventurero",
     col:{fur:"#2c2c31", fur2:"#41414a", accent:"#7a4a24", trim:"#c0392b", eye:"#f2c14e", nose:"#c98a86"},
     stats:{hp:100, spd:1.00, pow:1.06, wt:1.05, jump:1.00},
+    // LÁTIGO: alcance enorme pero golpes lentos y con mucha recuperación (zoner)
+    mv:{ light:{ startup:0.09, active:0.06, recovery:0.20, dmg:6,  reach:[34,98],  hy:-60, h:18, kb:120 },
+         heavy:{ startup:0.19, active:0.08, recovery:0.38, dmg:12, reach:[30,120], hy:-52, h:20, kb:260, pop:-90, weapon:true } },
     art:{ears:"cat", hat:"fedora", cape:"none", body:"normal", scarf:true, rope:true},
-    sp:{name:"Bumerang", kind:"projectile", shape:"boomerang", pcolor:"#b98a4a", speed:470, r:15, dmg:11, boomerang:true, cost:38} },
+    th:{name:"Bumerang", shape:"boomerang", pcolor:"#b98a4a", speed:470, r:14, dmg:8, boomerang:true, cd:1.3},
+    sp3:{name:"Gancho Aventurero", kind:"rise", swirl:"#e0b060", cost:34},
+    sp2:{name:"Súper Bumerang", kind:"projectile", shape:"boomerang", pcolor:"#e0b060", speed:520, r:20, dmg:15, boomerang:true, cost:46},
+    sp:{name:"Latigazo de Cuerda", kind:"rope", cost:38} },
   { id:"kai", name:"Kai", tag:"Guerrero Ninja",
     col:{fur:"#e8843c", fur2:"#f0b070", accent:"#211f24", trim:"#e8a83c", eye:"#7ad06a", nose:"#d98a6a"},
     stats:{hp:100, spd:1.20, pow:0.94, wt:0.90, jump:1.06},
+    // KATANA: golpes rapidísimos y poco alcance, recupera casi al instante (rushdown)
+    mv:{ light:{ startup:0.05, active:0.04, recovery:0.11, dmg:5, reach:[20,60], stun:0.27, block:0.17, kb:100 },
+         heavy:{ startup:0.11, active:0.07, recovery:0.22, dmg:9, reach:[18,74], kb:210, weapon:true } },
     art:{ears:"cat", hat:"headband", cape:"none", body:"normal", katana:true, scar:true},
+    th:{name:"Cuchillo", shape:"knife", pcolor:"#dfe6ef", speed:720, r:9, dmg:6, cd:0.6},
+    sp3:{name:"Tornado de Katanas", kind:"rise", swirl:"#e6ecf5", multi:true, cost:38},
+    sp2:{name:"Danza de Katanas", kind:"dash", multi:true, cost:40},
     sp:{name:"Katana Voladora", kind:"projectile", shape:"katana", pcolor:"#e6ecf5", speed:520, r:15, dmg:12, boomerang:true, cost:38} },
   { id:"atlas", name:"Atlas", tag:"Guardián del Laberinto",
     col:{fur:"#f2a9c0", fur2:"#f8c8d7", accent:"#8a97a3", trim:"#3fd6e0", eye:"#e2a23c", nose:"#d98aa5"},
     stats:{hp:122, spd:0.74, pow:1.26, wt:1.38, jump:0.84},
     art:{ears:"axolotl", hat:"none", cape:"none", body:"big", backpack:true, key:true, runes:true},
+    th:{name:"Peñasco", shape:"runebolt", pcolor:"#3fd6e0", speed:280, vy:-300, g:1000, r:19, dmg:13, cd:1.8},
+    mv:{ light:{ startup:0.10, active:0.06, recovery:0.22, dmg:8, reach:[24,82], kb:170 },
+         heavy:{ startup:0.24, active:0.09, recovery:0.46, dmg:18, reach:[24,104], kb:340, pop:-110, weapon:true, overhead:true } },
+    sp3:{name:"Terremoto", kind:"projectile", shape:"wave", pcolor:"#3fd6e0", speed:380, r:18, dmg:12, ground:true, low:true, cost:40},
+    sp2:{name:"Llave del Laberinto", kind:"grab", cost:46},
     sp:{name:"Rayo del Mazo", kind:"projectile", shape:"runebolt", pcolor:"#3fd6e0", speed:440, r:18, dmg:14, cost:40} },
   { id:"nocturna", name:"Nocturna", tag:"Reina de las Sombras",
     col:{fur:"#1d1b26", fur2:"#332f40", accent:"#6a3db0", trim:"#c9a44c", eye:"#b57bf0", nose:"#7a5a8a"},
     stats:{hp:100, spd:0.92, pow:1.00, wt:1.00, jump:1.00},
     art:{ears:"cat", hat:"crownObsidian", cape:"gownPurple", body:"gown", staff:"orbPurple", streak:true, flip:true},
+    th:{name:"Aguja de Sombra", shape:"bolt", pcolor:"#b57bf0", speed:400, yo:-52, vy:210, r:10, dmg:8, cd:1.2},
+    mv:{ light:{ startup:0.07, active:0.05, recovery:0.16, dmg:6, reach:[26,86], kb:125, weapon:true },
+         heavy:{ startup:0.16, active:0.08, recovery:0.32, dmg:11, reach:[24,110], kb:250, pop:-80, weapon:true } },
+    sp3:{name:"Portal de Sombra", kind:"teleport", smoke:"#6a3db0", cost:34},
+    sp2:{name:"Paso de Sombra", kind:"dash", iframes:true, short:true, cost:32},
     sp:{name:"Orbe de Sombra", kind:"projectile", shape:"orb", pcolor:"#b57bf0", speed:360, r:18, dmg:12, cost:42} },
   { id:"viper", name:"Viper", tag:"Serpiente Sigilosa",
     col:{fur:"#4a5f3a", fur2:"#c9a44c", accent:"#1f392b", trim:"#c9a44c", eye:"#f2d24e", nose:"#2f2f2f"},
     stats:{hp:98, spd:1.16, pow:0.95, wt:0.88, jump:0.95},
     art:{ears:"snake", hat:"none", cape:"none", body:"coil", dagger:true},
+    th:{name:"Veneno", shape:"orb", pcolor:"#9be25a", speed:310, vy:-380, g:1000, r:12, dmg:7, cd:1.0},
+    mv:{ light:{ startup:0.05, active:0.04, recovery:0.12, dmg:5, reach:[20,66], stun:0.28, kb:100 },
+         heavy:{ startup:0.12, active:0.07, recovery:0.24, dmg:10, reach:[20,86], kb:210, weapon:true } },
+    sp3:{name:"Emboscada", kind:"teleport", smoke:"#9be25a", cost:32},
+    sp2:{name:"Mordisco Rápido", kind:"dash", low:true, cost:32},
     sp:{name:"Cuchillo Arrojadizo", kind:"projectile", shape:"knife", pcolor:"#dfe6ef", speed:600, r:10, dmg:9, cost:34} },
   { id:"yubari", name:"Mtro. Yubari", tag:"Sensei Sabio",
     col:{fur:"#e6e4dd", fur2:"#f3f1eb", accent:"#6a8a4a", trim:"#c9b06a", eye:"#e2a23c", nose:"#d9a58a"},
     stats:{hp:100, spd:0.80, pow:1.16, wt:1.10, jump:0.90},
     art:{ears:"cat", hat:"straw", cape:"none", body:"normal", beard:true, glasses:true, staff:"wood"},
+    th:{name:"Ohm Menor", shape:"om", pcolor:"#e8c24a", speed:280, r:13, dmg:6, drain:0.3, cd:1.5},
+    mv:{ light:{ startup:0.10, active:0.06, recovery:0.20, dmg:7, reach:[30,102], kb:140, weapon:true },
+         heavy:{ startup:0.21, active:0.09, recovery:0.40, dmg:14, reach:[26,130], kb:290, pop:-100, weapon:true, overhead:true } },
+    sp3:{name:"Ola de Chi", kind:"projectile", shape:"wave", pcolor:"#e8c24a", speed:340, r:16, dmg:10, ground:true, low:true, cost:38},
+    sp2:{name:"Contra del Sensei", kind:"counter", cost:32},
     sp:{name:"Ohm Vital", kind:"projectile", shape:"om", pcolor:"#e8c24a", speed:400, r:16, dmg:11, drain:0.4, cost:40} },
   { id:"ratin", name:"Ratín", tag:"Ratón Ninja",
     col:{fur:"#8a8a90", fur2:"#a9a9b1", accent:"#211f24", trim:"#e8a83c", eye:"#7a4a2a", nose:"#e59bb0"},
     stats:{hp:90, spd:1.36, pow:0.80, wt:0.74, jump:1.16},
     art:{ears:"mouse", hat:"headband", cape:"none", body:"small", bell:true, tail:"long"},
+    th:{name:"Kunai", shape:"shuriken", pcolor:"#c9ccd6", speed:780, r:10, dmg:4, cd:0.45},
+    mv:{ light:{ startup:0.04, active:0.04, recovery:0.10, dmg:4, reach:[14,52], stun:0.24, block:0.16, kb:90 },
+         heavy:{ startup:0.09, active:0.06, recovery:0.20, dmg:8, reach:[14,66], kb:190, weapon:true } },
+    sp3:{name:"Patada Remolino", kind:"rise", swirl:"#c9ccd6", cost:30},
+    sp2:{name:"Campanilla Cegadora", kind:"dash", iframes:true, short:true, cost:28},
     sp:{name:"Shuriken", kind:"projectile", shape:"shuriken", pcolor:"#c9ccd6", speed:620, r:12, dmg:7, cost:30} },
 ];
 const byId = (id) => ROSTER.find((r) => r.id === id);
@@ -508,14 +634,34 @@ const METER_MAX = 100;
 const ATK = {
   light:   { startup:0.07, active:0.05, recovery:0.15, dmg:6,  stun:0.30, block:0.20, chip:1, kb:130, pop:0,    reach:[24,66],  hy:-62, h:22 },
   heavy:   { startup:0.15, active:0.07, recovery:0.30, dmg:11, stun:0.44, block:0.28, chip:2, kb:250, pop:-70,  reach:[20,80],  hy:-50, h:28 },
-  clow:    { startup:0.12, active:0.07, recovery:0.30, dmg:9,  stun:0.40, block:0.28, chip:2, kb:180, pop:0,    reach:[18,74],  hy:-22, h:22, low:true },
+  clow:    { startup:0.12, active:0.07, recovery:0.30, dmg:9,  stun:0.46, block:0.28, chip:2, kb:210, pop:-100, reach:[18,74],  hy:-22, h:22, low:true },
   air:     { startup:0.06, active:0.16, recovery:0.10, dmg:9,  stun:0.34, block:0.22, chip:2, kb:190, pop:0,    reach:[6,54],   hy:-40, h:34, overhead:true },
   dash:    { startup:0.10, active:0.20, recovery:0.30, dmg:13, stun:0.52, block:0.30, chip:2, kb:330, pop:-150, reach:[-24,44], hy:-72, h:74 },
   grab:    { startup:0.10, active:0.06, recovery:0.38, dmg:17, stun:0.55, kb:360, pop:-360, reach:[6,46], hy:-64, h:64, grab:true },
   rope:    { startup:0.13, active:0.16, recovery:0.32, dmg:10, stun:0.50, block:0.30, chip:2, kb:60,  pop:0,   reach:[10,220], hy:-58, h:16, rope:true },
+  mpunch:  { startup:0.10, active:0.06, recovery:0.22, dmg:8,  stun:0.36, block:0.24, chip:1, kb:180, pop:0,    reach:[22,72],  hy:-60, h:24 },
+  hpunch:  { startup:0.16, active:0.07, recovery:0.32, dmg:11, stun:0.44, block:0.28, chip:2, kb:250, pop:-70,  reach:[20,78],  hy:-60, h:28 },
+  lkick:   { startup:0.08, active:0.05, recovery:0.17, dmg:7,  stun:0.32, block:0.22, chip:1, kb:150, pop:0,    reach:[20,70],  hy:-36, h:26 },
+  mkick:   { startup:0.12, active:0.06, recovery:0.24, dmg:9,  stun:0.38, block:0.26, chip:2, kb:200, pop:0,    reach:[20,76],  hy:-40, h:28 },
+  upper:   { startup:0.13, active:0.08, recovery:0.34, dmg:12, stun:0.5,  block:0.3,  chip:2, kb:140, pop:-320, reach:[0,44],   hy:-110, h:100 },
   riposte: { startup:0.05, active:0.10, recovery:0.26, dmg:15, stun:0.6,  block:0.3,  chip:0, kb:300, pop:-120, reach:[10,72], hy:-58, h:44 },
+  teleport:{ startup:0.24, active:0.08, recovery:0.30, dmg:11, stun:0.5,  block:0.3,  chip:2, kb:260, pop:-160, reach:[0,74],  hy:-84, h:76 },
+  rise:    { startup:0.07, active:0.30, recovery:0.22, dmg:12, stun:0.5,  block:0.3,  chip:2, kb:150, pop:-340, reach:[-16,60], hy:-130, h:130 },
 };
-const HITSTOP = { light:0.045, heavy:0.075, dash:0.08, grab:0.09, rope:0.05, riposte:0.09, projectile:0.06 };
+const HITSTOP = { light:0.045, mpunch:0.06, hpunch:0.075, lkick:0.05, mkick:0.065, upper:0.085, clow:0.07, heavy:0.075, dash:0.08, grab:0.09, rope:0.05, riposte:0.09, projectile:0.06, teleport:0.08, rise:0.08 };
+
+/* ---------- especiales con combinación (estilo Mortal Kombat) ----------
+   Las flechas se leen RELATIVAS a hacia dónde mira el luchador: F = adelante, B = atrás, D = abajo.
+   Con combinación el especial es GRATIS; con el atajo (X / C / →+X) cuesta barra.
+   Manteniendo BLOQUEO al apretar el botón, y con media barra, sale MEJORADO (más daño). */
+const MOTIONS = [
+  { slot: 1, seq: ["B", "F"], btn: "P", label: "← → + Golpe" },
+  { slot: 2, seq: ["D", "B"], btn: "K", label: "↓ ← + Patada" },
+  { slot: 3, seq: ["D", "F"], btn: "P", label: "↓ → + Golpe" },
+];
+const MOTION_WIN = 0.5;          // segundos para completar la combinación
+const BOOST_COST = 50;           // barra que gasta un especial mejorado
+function spOf(char, slot) { return slot === 3 ? char.sp3 : slot === 2 ? char.sp2 : char.sp; }
 
 /* ============================================================ FIGHTER */
 function bodyScale(char) {
@@ -542,13 +688,48 @@ class Fighter {
     this.invuln = 0;
     this.countering = false;
     this.spCooldown = 0;
+    this.thCd = 0;
+    this.flipDir = 0; this.airT = 0;
     this.flash = 0;
     this.ko = false;
     this.win = false;
     this.ai = { t: 0, mode: "idle", punch:false, kick:false, special:false };
     this.facingLock = 0;
+    this.hist = []; this.lastTok = "N"; this.clock = 0;   // historial de flechas (combinaciones)
+  }
+
+  // registra la dirección actual (relativa a hacia dónde mira) cuando cambia
+  recordDir(input) {
+    const fw = this.facing > 0 ? input.right : input.left, bk = this.facing > 0 ? input.left : input.right;
+    const tok = (input.down ? "D" : input.up ? "U" : "") + (fw ? "F" : bk ? "B" : "") || "N";
+    if (tok !== this.lastTok) {
+      this.lastTok = tok;
+      this.hist.push({ tok, t: this.clock });
+      if (this.hist.length > 12) this.hist.shift();
+    }
+  }
+  // ¿se hizo esta secuencia de flechas hace poco? (permite diagonales y neutros entre medio)
+  matchMotion(seq) {
+    let idx = seq.length - 1;
+    for (let i = this.hist.length - 1; i >= 0; i--) {
+      const e = this.hist[i];
+      if (this.clock - e.t > MOTION_WIN) break;
+      if (e.tok.includes(seq[idx]) && --idx < 0) return true;
+    }
+    return false;
+  }
+  // si el botón apretado completa una combinación, devuelve el especial (1, 2 o 3)
+  motionSlot(input) {
+    const P = input.punch || input.punch2 || input.punch3, K = input.kick || input.kick2 || input.kick3;
+    if (!P && !K) return 0;
+    for (const m of MOTIONS) {
+      if (!spOf(this.char, m.slot)) continue;
+      if ((m.btn === "P" ? P : K) && this.matchMotion(m.seq)) return m.slot;
+    }
+    return 0;
   }
   get scale() { return bodyScale(this.char); }
+  get sp() { return (this.atk && this.atk.sp) || this.char.sp; }   // especial en curso (o el principal)
   get halfW() { return 22 * this.scale; }
   get topY() { return this.grounded ? (this.crouching ? -58 : -96) * this.scale : -90 * this.scale; }
 
@@ -567,8 +748,8 @@ class Fighter {
     const k = a.type;
     if (k === "projectile" || k === "counter") return null;
     if (a.t < a.def.startup || a.t > a.def.startup + a.def.active) return null;
-    if (a.hasHit && !a.def.rope && this.char.sp.multi !== true) return null;
-    if (a.type === "dash" && this.char.sp.multi && a.hitCount >= 2) return null;
+    if (a.hasHit && !a.def.rope && this.sp.multi !== true) return null;
+    if ((a.type === "dash" || a.type === "rise") && this.sp.multi && a.hitCount >= 2) return null;
     const d = a.def, f = this.facing, s = this.scale;
     let x0 = this.x + f * d.reach[0] * s;
     let x1 = this.x + f * d.reach[1] * s;
@@ -579,22 +760,98 @@ class Fighter {
     return { x, y, w, h: d.h * s, def: d, type: a.type, low: !!d.low || !!a.lowFlag, overhead: !!d.overhead, grab: !!d.grab, rope: !!d.rope };
   }
 
+  // definición del golpe: base común + overrides propios del personaje (char.mv)
+  moveDef(type) {
+    const mv = this.char.mv || {};
+    const base = (t) => Object.assign({}, ATK[t], mv[t] || {});
+    const mix = (a, b, k) => {
+      const o = Object.assign({}, a);
+      for (const key of ["startup", "active", "recovery", "stun", "block", "kb", "pop", "h", "hy"]) o[key] = a[key] + (b[key] - a[key]) * k;
+      o.dmg = Math.round(a.dmg + (b.dmg - a.dmg) * k);
+      o.reach = [a.reach[0] + (b.reach[0] - a.reach[0]) * k, a.reach[1] + (b.reach[1] - a.reach[1]) * k];
+      return o;
+    };
+    switch (type) {
+      case "mpunch": { const d = mix(base("light"), base("heavy"), 0.5); d.weapon = !!base("heavy").weapon; d.hy = -60; return d; }
+      case "hpunch": { const h = base("heavy"); return Object.assign({}, h, { startup: h.startup * 1.05, dmg: Math.round(h.dmg * 0.95), hy: -60, h: Math.max(h.h, 24) }); }
+      case "lkick":  { const d = mix(base("light"), base("heavy"), 0.35); d.hy = -36; d.h = Math.max(d.h, 24); d.weapon = false; return d; }
+      case "mkick":  { const d = mix(base("light"), base("heavy"), 0.7);  d.hy = -40; d.h = Math.max(d.h, 26); d.weapon = false; return d; }
+      case "upper":  { const h = this.moveDef("hpunch"); return Object.assign({}, ATK.upper, { startup: h.startup * 0.85, dmg: h.dmg, reach: [0, Math.max(36, h.reach[1] * 0.55)], overhead: false, weapon: false }); }
+      case "clow": {
+        let o = mv.clow;
+        if (!o && mv.heavy) {                         // barrido: alcance y daño derivados de la patada propia
+          const h = mv.heavy, b = ATK.heavy, rg = h.reach || b.reach;
+          o = { reach: [Math.min(rg[0], 20), Math.round(rg[1] * 0.85)], dmg: Math.max(6, Math.round((h.dmg || b.dmg) * 0.8)),
+                startup: (h.startup || b.startup) * 0.85, recovery: (h.recovery || b.recovery) * 1.05 };
+        }
+        return o ? Object.assign({}, ATK.clow, o) : ATK.clow;
+      }
+      default: return base(type);
+    }
+  }
+  // alcance real en píxeles (mín / máx) de un golpe, para la IA
+  meleeRange(type) {
+    const d = this.moveDef(type), s = this.scale;
+    return { min: d.reach[0] * s, max: d.reach[1] * s };
+  }
+
   startAttack(type, opt = {}) {
-    const def = ATK[type];
+    const def = this.moveDef(type);
     this.atk = { type, def, t: 0, hasHit: false, hitCount: 0, nextHit: 0, crouch: !!opt.crouch, spawned: false, lowFlag: !!opt.low };
     this.state = (type === "riposte") ? "attack" : "attack";
     this.st = 0;
-    if (type === "light") sfx.melee(MELEE_WEAPON[this.char.id]);
-    else if (type === "heavy" || type === "air") sfx.swing();
+    if (type === "light" || type === "mpunch" || type === "hpunch") sfx.melee(MELEE_WEAPON[this.char.id]);
+    else sfx.swing();
+    const big = type === "heavy" || type === "hpunch" || type === "upper" || type === "riposte";
+    sfx.shout(this.char.id, type === "light" ? 0.12 : type === "lkick" ? 0.2 : type === "riposte" ? 1 : big ? 0.6 : 0.35, big);
   }
 
-  startSpecial() {
-    const sp = this.char.sp;
-    this.meter -= sp.cost;
-    this.spCooldown = 0.6;
+  // arrojadizo gratis de cada personaje (↓ + Golpe): uno en pantalla, con enfriamiento
+  canThrow() {
+    return !!this.char.th && this.thCd <= 0 && !projectiles.some((p) => p.owner === this && p.free);
+  }
+  startThrow() {
+    const th = this.char.th;
+    this.crouching = false;
+    this.atk = { type: "projectile", def: { startup: 0.11, active: 0, recovery: 0.26 }, t: 0, spawned: false, spec: th };
+    this.state = "attack"; this.st = 0;
+    sfx.cast(th.shape);
+    sfx.shout(this.char.id, 0.6);
+  }
+
+  // slot: 1/2/3 (true = 2, por compatibilidad). opt.free = salió por combinación (no gasta barra)
+  // opt.boost = versión mejorada (gasta BOOST_COST de barra)
+  canSpecial(slot, opt = {}) {
+    const sp = spOf(this.char, slot);
+    if (!sp || this.spCooldown > 0) return false;
+    if (opt.boost) return this.meter >= BOOST_COST;
+    if (opt.free) {                      // gratis, pero un solo proyectil especial propio en pantalla
+      return !(sp.kind === "projectile" && projectiles.some((p) => p.owner === this && !p.free));
+    }
+    return this.meter >= sp.cost;
+  }
+  startSpecial(slot, opt = {}) {
+    if (slot === true) slot = 2; else if (!slot) slot = 1;
+    let sp = spOf(this.char, slot);
+    if (opt.boost) {
+      this.meter -= BOOST_COST;
+      sp = Object.assign({}, sp, { dmg: Math.round((sp.dmg || 10) * 1.5), r: (sp.r || 14) * 1.3, boosted: true });
+    } else if (!opt.free) this.meter -= sp.cost;
+    this.crouching = false;
+    this.hist.length = 0;
+    this.spCooldown = opt.free ? 0.9 : 0.6;
     this.state = "special";
     this.st = 0;
-    if (sp.kind === "dash") {
+    game.callout = { text: sp.name.toUpperCase() + (opt.boost ? " +" : ""), who: this, t: 1.1, col: sp.swirl || sp.smoke || sp.pcolor || this.char.col.trim, boost: !!opt.boost };
+    if (opt.boost) { game.shake = Math.max(game.shake, 6); spawnRing(this.x, this.y - 60 * this.scale, "#ffffff", 30); }
+    if (sp.kind === "teleport") {
+      this.atk = { type: "teleport", def: ATK.teleport, t: 0, hasHit: false, hitCount: 0, moved: false };
+      this.invuln = ATK.teleport.startup;
+      sfx.cast("orb");
+    } else if (sp.kind === "rise") {
+      this.atk = { type: "rise", def: ATK.rise, t: 0, hasHit: false, hitCount: 0, nextHit: 0, launched: false };
+      sfx.swing();
+    } else if (sp.kind === "dash") {
       this.atk = { type: "dash", def: ATK.dash, t: 0, hasHit: false, hitCount: 0, nextHit: 0, lowFlag: !!sp.low };
       if (sp.iframes) this.invuln = sp.short ? 0.22 : 0.34;
       sfx.swing();
@@ -611,9 +868,15 @@ class Fighter {
       this.atk = { type: "counter", def: { startup: 0, active: 0.30, recovery: 0.30 }, t: 0 };
       this.countering = true;
     }
+    if (this.atk) {
+      this.atk.sp = sp;
+      if (opt.boost && this.atk.def.dmg) this.atk.def = Object.assign({}, this.atk.def, { dmg: Math.round(this.atk.def.dmg * 1.5) });
+    }
+    sfx.shout(this.char.id, 1, true);
   }
 
   hurt(dmg, stun, kb, pop, fromX, kind) {
+    sfx.pain(this.char.id, kind, dmg);
     this.hp = Math.max(0, this.hp - dmg);
     this.meter = Math.min(METER_MAX, this.meter + 7);
     this.stun = stun;
@@ -627,7 +890,7 @@ class Fighter {
     if (pop && this.grounded) { this.vy = pop; this.grounded = false; }
     else if (!this.grounded && pop) this.vy = Math.min(this.vy, pop * 0.6);
     this.flash = 0.12;
-    if (kind === "heavy" || kind === "dash" || kind === "grab" || kind === "riposte") sfx.heavy();
+    if (kind === "heavy" || kind === "hpunch" || kind === "mkick" || kind === "upper" || kind === "clow" || kind === "dash" || kind === "grab" || kind === "riposte" || kind === "teleport" || kind === "rise") sfx.heavy();
     sfx.hit();
   }
 
@@ -646,9 +909,12 @@ class Fighter {
 
   update(dt, opp, input) {
     this.st += dt;
+    this.clock += dt;
+    this.recordDir(input);
     this.flash = Math.max(0, this.flash - dt);
     this.invuln = Math.max(0, this.invuln - dt);
     this.spCooldown = Math.max(0, this.spCooldown - dt);
+    this.thCd = Math.max(0, this.thCd - dt);
     // ghost health easing
     if (this.ghost > this.hp) this.ghost = Math.max(this.hp, this.ghost - 60 * dt);
     else this.ghost = this.hp;
@@ -692,18 +958,42 @@ class Fighter {
       // dash lunge
       if (a.type === "dash") {
         if (a.t >= a.def.startup && a.t <= a.def.startup + a.def.active) {
-          this.vx = this.facing * DASH * (this.char.sp.short ? 0.8 : 1);
+          this.vx = this.facing * DASH * (this.sp.short ? 0.8 : 1);
         } else this.vx *= Math.pow(0.01, dt);
-        if (this.char.sp.multi) { a.nextHit -= dt; }
+        if (this.sp.multi) { a.nextHit -= dt; }
       } else if (a.type === "projectile") {
         if (!a.spawned && a.t >= a.def.startup) {
           a.spawned = true;
-          spawnProjectile(this);
+          spawnProjectile(this, a.spec);
+          if (a.spec) this.thCd = a.spec.cd || 1;
         }
         this.vx *= Math.pow(0.01, dt);
       } else if (a.type === "counter") {
         this.countering = a.t < a.def.active;
         this.vx = 0;
+      } else if (a.type === "teleport") {          // se esfuma y reaparece del otro lado del rival
+        this.vx = 0;
+        if (!a.moved && a.t >= a.def.startup * 0.55) {
+          a.moved = true;
+          const col = this.sp.smoke || this.char.col.accent;
+          spawnSmoke(this.x, this.y - 50 * this.scale, col, 14);
+          const side = opp.x >= this.x ? 1 : -1, off = 62 * this.scale;
+          let nx = opp.x + side * off;
+          if (nx < MINX || nx > MAXX) nx = opp.x - side * off;
+          this.x = clamp(nx, MINX, MAXX);
+          this.facing = opp.x >= this.x ? 1 : -1;
+          spawnSmoke(this.x, this.y - 50 * this.scale, col, 14);
+          sfx.cast("orb");
+        }
+      } else if (a.type === "rise") {              // remolino que sube (anti-aéreo)
+        if (!a.launched && a.t >= a.def.startup) {
+          a.launched = true;
+          this.vy = -640 * this.char.stats.jump; this.grounded = false;
+          this.vx = this.facing * 110;
+          this.invuln = Math.max(this.invuln, 0.12);
+          spawnDust(this.x, GROUND, 8);
+        }
+        if (a.launched && Math.random() < 0.7) spawnGlow(this.x + (Math.random() - .5) * 50, this.y - Math.random() * 110 * this.scale, this.sp.swirl || "#fff", 8);
       } else {
         this.vx *= Math.pow(0.01, dt);
       }
@@ -729,7 +1019,7 @@ class Fighter {
 
     // ----- neutral: read input -----
     this.blocking = input.block && this.grounded;
-    this.crouching = input.down && this.grounded && !this.blocking;
+    this.crouching = input.down && this.grounded;               // agachado + bloqueo = bloqueo bajo
 
     if (this.grounded) {
       if (!this.blocking && !this.crouching) {
@@ -747,21 +1037,48 @@ class Fighter {
       }
       if (input.up && !this.crouching && !this.blocking) {
         this.vy = -JUMPV * this.char.stats.jump;
+        const jd = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        this.flipDir = (jd !== 0 && this.char.stats.jump >= 0.94) ? jd * this.facing : 0;   // vuelta mortal
+        this.airT = 0;
+        if (jd !== 0) this.vx = jd * WALK * this.char.stats.spd * 1.3;                      // salto comprometido
         this.grounded = false;
         this.state = "jump";
         sfx.jump();
       }
       // attacks
-      if (input.punch) this.startAttack("light");
-      else if (input.kick) this.startAttack(this.crouching ? "heavy" : "heavy", { crouch: this.crouching });
-      else if (input.special && this.meter >= this.char.sp.cost && this.spCooldown <= 0) this.startSpecial();
+      const btn = input.punch ? "light" : input.punch2 ? "mpunch" : input.punch3 ? "hpunch"
+        : input.kick ? "lkick" : input.kick2 ? "mkick" : input.kick3 ? "heavy" : null;
+      const isKick = btn === "lkick" || btn === "mkick" || btn === "heavy";
+      const mslot = btn ? this.motionSlot(input) : 0;
+      const boost = !!input.block && this.meter >= BOOST_COST;
+      const fwd = this.facing > 0 ? input.right : input.left;
+      if (mslot && this.canSpecial(mslot, { free: !boost, boost })) this.startSpecial(mslot, { free: !boost, boost });
+      else if (input.aiSlot && this.canSpecial(input.aiSlot, { free: !input.aiBoost, boost: !!input.aiBoost }))   // IA: "hace" la combinación
+        this.startSpecial(input.aiSlot, { free: !input.aiBoost, boost: !!input.aiBoost });
+      else if (input.throw && this.canThrow()) this.startThrow();
+      else if (input.special2 && this.canSpecial(2)) this.startSpecial(2);
+      else if (input.special && fwd && this.char.sp3 && !this.crouching) {      // → + Especial = tercer especial
+        if (this.canSpecial(3)) this.startSpecial(3);
+      }
+      else if (btn && this.crouching) {
+        if (isKick) this.startAttack("clow", { crouch: true });          // ↓ + patada = barrido (golpe bajo)
+        else if (btn === "light" && this.canThrow()) this.startThrow();   // ↓ + golpe suave = arrojadizo
+        else if (btn === "hpunch") this.startAttack("upper");             // ↓ + golpe fuerte = uppercut
+        else this.startAttack(btn);
+      }
+      else if (btn) this.startAttack(btn);
+      else if (input.special) {
+        const slot = this.crouching && this.char.sp2 ? 2 : 1;             // ↓ + Especial = segundo especial
+        if (this.canSpecial(slot)) this.startSpecial(slot);
+      }
     } else {
       // air
       this.vy += G * dt;
+      this.airT += dt;
       this.state = "jump";
       const mv = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-      if (mv !== 0) this.vx = clamp(this.vx + mv * 600 * dt, -WALK * this.char.stats.spd, WALK * this.char.stats.spd);
-      if ((input.punch || input.kick) && !this.atk) this.startAttack("air");
+      if (mv !== 0) this.vx = clamp(this.vx + mv * 600 * dt, -WALK * this.char.stats.spd * 1.3, WALK * this.char.stats.spd * 1.3);
+      if ((input.punch || input.punch2 || input.punch3 || input.kick || input.kick2 || input.kick3) && !this.atk) this.startAttack("air");
     }
 
     this.x += this.vx * dt;
@@ -782,9 +1099,9 @@ class Fighter {
 
 /* ============================================================ PROJECTILES / FX */
 let projectiles = [], particles = [];
-function spawnProjectile(f) {
-  const s = f.char.sp;
-  const x = f.x + f.facing * (40 + 20 * f.scale), y = f.y - 68 * f.scale;   // sale por delante del cuerpo
+function spawnProjectile(f, spec) {
+  const s = spec || f.sp;
+  const x = f.x + f.facing * (40 + 20 * f.scale), y = s.ground ? GROUND - (s.r || 15) : f.y - 68 * f.scale + (s.yo || 0);   // sale por delante del cuerpo
   const col = s.pcolor || "#ffd24a";
   projectiles.push({
     x, y,
@@ -794,6 +1111,7 @@ function spawnProjectile(f) {
     shape: s.shape || (s.salmon ? "salmon" : s.crescent ? "orb" : "orb"),
     drain: s.drain || 0,
     boomerang: !!s.boomerang, bt: 0,
+    vy: s.vy || 0, g: s.g || 0, free: !!spec, low: !!s.low, boosted: !!s.boosted, trailT: 0,
     dmg: Math.round((s.dmg || 9) * f.char.stats.pow), stun: 0.5,
   });
   spawnSpark(x, y, col, 14);
@@ -810,6 +1128,19 @@ function spawnSpark(x, y, color, n = 10) {
     particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .28, max: .28, kind: "spark", color });
   }
 }
+function spawnSmoke(x, y, color, n = 10) {          // humo del teletransporte
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 20 + Math.random() * 90;
+    particles.push({ x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5 - 30,
+      life: .55, max: .55, kind: "smoke", color, r: 12 + Math.random() * 16 });
+  }
+}
+function spawnGlow(x, y, color, r = 8, life = .35, vx = 0, vy = 0) {   // brillo aditivo (estelas, auras)
+  particles.push({ x, y, vx, vy, life, max: life, kind: "glow", color, r });
+}
+function spawnRing(x, y, color, r0 = 6) {
+  particles.push({ x, y, r0, life: 0.3, max: 0.3, kind: "ring", color });
+}
 function spawnBlockSpark(x, y) {
   for (let i = 0; i < 6; i++) {
     const a = -Math.PI / 2 + (Math.random() - .5) * 1.6, sp = 100 + Math.random() * 120;
@@ -821,6 +1152,7 @@ function updateParticles(dt) {
     p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.kind === "dust") p.vy += 120 * dt;
     if (p.kind === "spark") p.vy += 260 * dt;
+    if (p.kind === "smoke" || p.kind === "glow") { p.vx *= Math.pow(0.15, dt); p.vy *= Math.pow(0.15, dt); }
   }
   particles = particles.filter((p) => p.life > 0);
 }
@@ -935,16 +1267,37 @@ function beginRound() {
   game.timer = ROUND_TIME;
   game.roundState = "intro";
   game.announce = "ROUND " + game.round; game.annTimer = 1.1;
+  game.finish = null; game.redFlash = 0; game.callout = null;
+  ann.say(game.wins[0] >= WINS_NEEDED - 1 && game.wins[1] >= WINS_NEEDED - 1 ? "Final round" : "Round " + game.round);
   game.scene = "fight";
   projectiles = []; particles = [];
   sfx.round();
   music.start();
+}
+const PAUSE_ITEMS = ["CONTINUAR", "REINICIAR COMBATE", "ELEGIR PERSONAJE", "MENÚ PRINCIPAL"];
+const PAUSE_Y0 = 250, PAUSE_ROW = 46;
+function goTitle() {
+  music.stop(); music.setDuck(false);
+  try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch (e) {}
+  game.paused = false; game.scene = "title"; game.sceneT = 0;
+}
+function pauseAction(i) {
+  sfx.round();
+  if (i === 0) { game.paused = false; music.setDuck(false); }
+  else if (i === 1) { game.paused = false; music.setDuck(false); game.round = 1; game.wins = [0, 0]; beginRound(); }
+  else if (i === 2) { music.stop(); music.setDuck(false); game.paused = false; game.scene = "select"; resetSelect(); }
+  else goTitle();
 }
 function endRound(winner) {
   game.roundState = "done";
   if (winner === 1) game.wins[0]++;
   else if (winner === 2) game.wins[1]++;
   game.announce = winner === 0 ? "EMPATE" : (shortName(winner === 1 ? game.pick1 : game.pick2) + " WINS");
+  if (winner !== 0) {
+    const wf = winner === 1 ? game.f1 : game.f2, wid = winner === 1 ? game.pick1 : game.pick2;
+    const nm = byId(wid).name.replace("Mtro.", "Master");
+    if (!(game.finish && game.finish.fatality)) ann.say((wf.hp >= wf.maxhp ? "Flawless victory! " : "") + nm + " wins");
+  }
   game.annTimer = 1.6;
   game.scene = "roundend";
   game.sceneT = 0;
@@ -963,7 +1316,7 @@ function tryHit(attacker, victim) {
   if (!overlap(hb, vb)) return;
 
   const d = hb.def;
-  const multi = attacker.atk && attacker.char.sp.multi && attacker.atk.type === "dash";
+  const multi = attacker.atk && attacker.sp.multi && (attacker.atk.type === "dash" || attacker.atk.type === "rise");
   if (multi) {
     if (attacker.atk.nextHit > 0) return;
     attacker.atk.hitCount++;
@@ -1023,10 +1376,10 @@ function applyHit(attacker, victim, d, kind, isRope) {
     victim.vx = 0;
   }
   const cx = (attacker.x + victim.x) / 2, cy = victim.y - 58;
-  spawnSpark(cx, cy, kind === "heavy" || kind === "dash" || kind === "grab" ? "#ffd24a" : "#fff2c4",
-    kind === "light" ? 8 : 14);
+  spawnSpark(cx, cy, kind === "heavy" || kind === "hpunch" || kind === "upper" || kind === "dash" || kind === "grab" ? "#ffd24a" : "#fff2c4",
+    kind === "light" || kind === "lkick" ? 8 : 14);
   game.hitstop = HITSTOP[kind] || 0.05;
-  game.shake = kind === "light" ? 4 : kind === "heavy" ? 9 : 11;
+  game.shake = kind === "light" || kind === "lkick" ? 4 : kind === "mpunch" ? 6 : kind === "heavy" || kind === "hpunch" || kind === "mkick" ? 9 : 11;
 }
 function dist(a, b) { return Math.abs(a.x - b.x); }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -1052,14 +1405,23 @@ function aiInput(f, opp) {
       : r < 0.75 ? "approach" : "dash";
     else if (gap > 150) a.mode = r < 0.30 ? "approach" : r < 0.5 ? "jumpin" : r < 0.7 ? "special" : "poke";
     else a.mode = r < 0.34 ? "attack" : r < 0.5 ? "block" : r < 0.66 ? "special" : r < 0.82 ? "attack" : "retreat";
-    a.punch = a.kick = a.special = false;
+    if (gap > 140 && gap < 420 && f.canThrow() && Math.random() < 0.4) a.mode = "throw";
+    { const r3 = Math.random(); a.slot = r3 < 0.45 ? 1 : r3 < 0.75 && f.char.sp2 ? 2 : f.char.sp3 ? 3 : 1; }
+    a.boost = f.meter >= BOOST_COST && Math.random() < 0.35;
+    a.rd = Math.random() < 0.65;                     // ¿lee si el golpe es bajo?
+    for (const k of ["punch", "punch2", "punch3", "kick", "kick2", "kick3", "special"]) a[k] = false;
   }
 
   const toward = opp.x > f.x ? "right" : "left";
   const away = toward === "right" ? "left" : "right";
+  let pokeAt = 96;
 
   switch (a.mode) {
     case "approach": inp[toward] = true; break;
+    case "throw":
+      if (f.canThrow() && f.grounded && gap > 120) { inp.down = true; inp.punch = !a.punch; a.punch = true; }
+      else a.mode = "approach";
+      break;
     case "retreat": inp[away] = gap < 220; break;
     case "dash":
       if (f.char.sp.kind === "dash" && f.meter >= f.char.sp.cost && f.spCooldown <= 0) { inp.special = !a.special; a.special = true; }
@@ -1072,30 +1434,51 @@ function aiInput(f, opp) {
       if (f.grounded && Math.random() < 0.4) inp.up = true;
       if (!f.grounded && gap < 120) { inp.kick = !a.kick; a.kick = true; }
       break;
-    case "block": inp.block = true; if (Math.random() < 0.02) a.mode = "attack"; break;
+    case "block": {
+      inp.block = true;
+      const oa = opp.atk;                            // bloqueo bajo si viene un barrido
+      inp.down = !!(a.rd && oa && (oa.type === "clow" || oa.def.low || oa.lowFlag));
+      if (Math.random() < 0.02) a.mode = "attack";
+      break;
+    }
     case "poke":
-      inp[toward] = gap > 90;
-      if (gap < 96 && f.grounded) { inp.kick = !a.kick; a.kick = true; }
+      { const rg = f.meleeRange("heavy"); pokeAt = f.char.mv ? rg.max * 0.88 : 96; }
+      inp[toward] = gap > pokeAt - 6;
+      if (gap < pokeAt && f.grounded) { inp.kick3 = !a.kick3; a.kick3 = true; }
       break;
     case "attack":
-      if (gap < 92 && f.grounded) {
-        if (Math.random() < 0.5) { inp.punch = !a.punch; a.punch = true; }
-        else { inp.kick = !a.kick; a.kick = true; }
+      const atkAt = f.char.mv ? f.meleeRange("light").max * 0.9 : 92;
+      if (gap < atkAt && f.grounded) {
+        const r2 = Math.random();
+        const press = (k) => { inp[k] = !a[k]; a[k] = true; };
+        if (r2 < 0.22) press("punch");
+        else if (r2 < 0.40) press("punch2");
+        else if (r2 < 0.52) press("punch3");
+        else if (r2 < 0.64) press("kick");
+        else if (r2 < 0.76) press("kick2");
+        else if (r2 < 0.86 || gap > f.meleeRange("clow").max) press("kick3");
+        else { inp.down = true; press("kick3"); }          // barrido
       } else inp[toward] = true;
       break;
-    case "special":
-      if (f.meter >= f.char.sp.cost && f.spCooldown <= 0 && f.grounded) {
-        const kind = f.char.sp.kind;
+    case "special": {
+      const sp = spOf(f.char, a.slot) || f.char.sp, slot = spOf(f.char, a.slot) ? a.slot : 1;
+      if (f.canSpecial(slot, { free: true }) && f.grounded) {
+        const kind = sp.kind;
         const ok = kind === "projectile" ? gap > 140
           : kind === "grab" ? gap < 90
           : kind === "counter" ? gap < 130
+          : kind === "rise" ? gap < 110 || !opp.grounded
+          : kind === "teleport" ? gap > 120
           : gap < 240;
-        if (ok) { inp.special = !a.special; a.special = true; }
-        else inp[toward] = true;
+        if (ok && !a.special) { inp.aiSlot = slot; inp.aiBoost = a.boost; a.special = true; }
+        else if (!ok) inp[kind === "teleport" ? away : toward] = true;
       } else inp[toward] = true;
       break;
+    }
     default: break;
   }
+  // anti-aéreo: si el rival salta encima y tiene remolino, lo usa
+  if (!opp.grounded && gap < 130 && f.grounded && f.char.sp3 && f.char.sp3.kind === "rise" && Math.random() < 0.06) inp.aiSlot = 3;
   // don't walk off stage / keep facing sane
   if (f.x <= MINX + 8) inp.left = false;
   if (f.x >= MAXX - 8) inp.right = false;
@@ -1110,6 +1493,7 @@ function update(dt) {
   if (game.scene === "select") return updateSelect();
   if (game.scene === "stageselect") return updateStageSelect();
   if (game.scene === "versus") {
+    if (pressed["Escape"]) { goTitle(); return; }
     const c1 = byId(game.pick1), c2 = byId(game.pick2);
     if (game.sceneT > 0.35 && !game.vsSpoke1) { game.vsSpoke1 = true; sfx.voice(c1.id, TAUNT[c1.id]); }
     if (game.sceneT > 1.35 && !game.vsSpoke2) { game.vsSpoke2 = true; sfx.voice(c2.id, TAUNT[c2.id]); }
@@ -1117,7 +1501,7 @@ function update(dt) {
     return;
   }
   if (game.scene === "roundend") {
-    if (pressed["Escape"]) { music.stop(); game.scene = "select"; resetSelect(); return; }
+    if (pressed["Escape"]) { goTitle(); return; }
     game.annTimer -= dt;
     updateParticles(dt);
     if (game.sceneT > 1.9) {
@@ -1134,15 +1518,20 @@ function update(dt) {
     return;
   }
   if (game.scene === "matchend") {
+    if (pressed["Escape"]) { goTitle(); return; }
     if (game.sceneT > 0.6 && anyConfirm()) { game.scene = "select"; resetSelect(); }
     return;
   }
 
   // ---------- FIGHT ----------
-  if (pressed["Escape"]) { music.stop(); game.paused = false; game.scene = "select"; resetSelect(); return; }
-  if (pressed["KeyP"]) { game.paused = !game.paused; music.setDuck(game.paused); }
+  if (pressed["Escape"] && !game.paused) { game.paused = true; game.pauseSel = 0; music.setDuck(true); return; }
+  if (pressed["KeyP"]) { game.paused = !game.paused; game.pauseSel = 0; music.setDuck(game.paused); }
   if (game.paused) {
-    if (anyConfirm()) { game.paused = false; music.setDuck(false); }
+    if (pressed["Escape"]) { game.paused = false; music.setDuck(false); return; }
+    const n = PAUSE_ITEMS.length;
+    if (pressed["ArrowUp"] || pressed["KeyW"] || pressed[MAP1.up]) { game.pauseSel = (game.pauseSel + n - 1) % n; sfx.ui(); }
+    if (pressed["ArrowDown"] || pressed["KeyS"] || pressed[MAP1.down]) { game.pauseSel = (game.pauseSel + 1) % n; sfx.ui(); }
+    if (anyConfirm()) pauseAction(game.pauseSel);
     return;
   }
   if (pressed["KeyR"] && game.roundState === "play") { beginRound(); return; }
@@ -1151,7 +1540,7 @@ function update(dt) {
   game.annTimer -= dt;
 
   if (game.roundState === "intro") {
-    if (game.annTimer <= 0) { game.roundState = "go"; game.announce = "¡PELEA!"; game.annTimer = 0.7; }
+    if (game.annTimer <= 0) { game.roundState = "go"; game.announce = "¡PELEA!"; game.annTimer = 0.7; ann.say("Fight!"); }
   } else if (game.roundState === "go") {
     if (game.annTimer <= 0) { game.roundState = "play"; game.announce = ""; }
   }
@@ -1195,17 +1584,28 @@ function update(dt) {
         }
       }
       p.x += p.vx * sdt; p.life -= sdt; p.spin += sdt * 20;
+      p.trailT -= sdt;
+      if (p.trailT <= 0) {                        // estela de brillo que queda atrás
+        p.trailT = 0.016;
+        spawnGlow(p.x - Math.sign(p.vx) * p.r * 0.6, p.y + (Math.random() - .5) * p.r * 0.6, p.color, p.r * (p.boosted ? 2.2 : 1.6), 0.28,
+          -p.vx * 0.05, (Math.random() - .5) * 30);
+        if (p.shape === "wave" && Math.random() < 0.5) spawnDust(p.x, GROUND, 2);
+      }
+      if (p.vy || p.g) {
+        p.vy += p.g * sdt; p.y += p.vy * sdt;
+        if (p.y > GROUND - 6) { p.life = 0; spawnDust(p.x, GROUND, 4); spawnSpark(p.x, GROUND - 6, p.color, 6); }
+      }
       const target = p.owner === f1 ? f2 : f1;
       if (target.invuln <= 0 && !target.ko) {
         const tb = target.hurtbox();
         if (p.x > tb.x && p.x < tb.x + tb.w && p.y > tb.y && p.y < tb.y + tb.h) {
-          let canBlock = target.blocking && target.grounded;
+          let canBlock = target.blocking && target.grounded && (!p.low || target.crouching);   // la onda por el piso se bloquea agachado
           if (canBlock) { target.blockHit(2, 0.26, 120, p.x); spawnBlockSpark(p.x, p.y); }
           else {
             target.hurt(p.dmg, p.stun, 220, -40, p.x, "projectile");
             spawnSpark(p.x, p.y, p.color, 14);
             game.shake = 8; game.hitstop = 0.05;
-            p.owner.meter = Math.min(METER_MAX, p.owner.meter + 8);
+            p.owner.meter = Math.min(METER_MAX, p.owner.meter + (p.free ? 4 : 8));
             if (p.drain) {                       // Ohm de Yubari: roba vida
               const heal = Math.round(p.dmg * p.drain);
               p.owner.hp = Math.min(p.owner.maxhp, p.owner.hp + heal);
@@ -1229,13 +1629,39 @@ function update(dt) {
     game.timer -= dt;
     if (game.timer <= 0) {
       game.timer = 0;
-      resolveKO(timeoutWinner());
+      resolveKO(timeoutWinner(), true);
     }
     // KO check
     if (f1.hp <= 0 || f2.hp <= 0) {
       const w = f1.hp <= 0 && f2.hp <= 0 ? 0 : (f2.hp <= 0 ? 1 : 2);
       resolveKO(w);
     }
+  } else if (game.roundState === "finish") {
+    const fin = game.finish; fin.t += dt;
+    const W_ = fin.winner === 1 ? f1 : f2, L_ = fin.winner === 1 ? f2 : f1;
+    game.annTimer = 99;
+    if (!fin.done) {
+      const human = game.mode === 2 || fin.winner === 1;
+      const raw = human ? readInput(fin.winner === 1 ? MAP1 : MAP2) : null;
+      const gap = Math.abs(W_.x - L_.x);
+      const inp = { left: 0, right: 0, up: 0, down: 0, block: 0, punch: 0, kick: 0, special: 0 };
+      if (human) { inp.left = raw.left; inp.right = raw.right; }
+      else if (fin.t > 1.0 && gap > 110) { if (L_.x > W_.x) inp.right = 1; else inp.left = 1; }
+      W_.update(dt, L_, inp);
+      L_.update(dt, W_, ZEROIN);
+      const wants = human ? (raw.special || raw.special2) : (fin.t > 1.0 && gap <= 130);
+      if (wants && gap < 260) doFatality(W_, L_, fin);
+      else if (fin.t > 6) {                          // se acabó el tiempo: victoria normal
+        W_.win = true; W_.state = "win"; W_.st = 0; fin.done = true; fin.after = 0.8;
+      }
+    } else {
+      fin.after -= dt;
+      W_.update(dt, L_, ZEROIN);
+      L_.update(dt * (fin.fatality ? 0.6 : 1), W_, ZEROIN);
+      if (fin.fatality && Math.random() < 0.5) spawnSpark(L_.x, L_.y - 50, "#ff4a3a", 2);
+      if (fin.after <= 0) endRound(fin.winner);
+    }
+    updateParticles(dt);
   } else if (game.roundState === "ko") {
     f1.update(sdt, f2, ZEROIN);
     f2.update(sdt, f1, ZEROIN);
@@ -1245,16 +1671,33 @@ function update(dt) {
   }
 
   game.shake *= Math.pow(0.02, dt);
+  game.redFlash = Math.max(0, (game.redFlash || 0) - dt);
 }
-const ZEROIN = { left:0,right:0,up:0,down:0,block:0,punch:0,kick:0,special:0 };
+const FEM = new Set(["lupita", "nocturna"]);
+const ZEROIN = { left:0,right:0,up:0,down:0,block:0,punch:0,punch2:0,punch3:0,kick:0,kick2:0,kick3:0,special:0,throw:0,special2:0 };
+
+function doFatality(W_, L_, fin) {
+  fin.done = true; fin.fatality = true; fin.after = 2.4;
+  game.announce = "FATALITY";
+  ann.say("Fatality!");
+  game.shake = 30; game.redFlash = 1.0; game.hitstop = 0.18;
+  W_.facing = L_.x >= W_.x ? 1 : -1;
+  W_.win = true; W_.state = "win"; W_.st = 0;
+  L_.ko = true; L_.state = "ko"; L_.st = 0;
+  L_.vy = -1150; L_.vx = W_.facing * 560;
+  sfx.heavy(); sfx.hit(); sfx.scream(L_.char.id);
+  for (let i = 0; i < 40; i++) spawnSpark(L_.x, L_.y - 60, i % 2 ? "#ff4a3a" : "#ffe08a", 1);
+  particles.push({ x: L_.x, y: L_.y - 60, r0: 10, life: 0.5, max: 0.5, kind: "ring", color: "#ff4a3a" });
+}
 
 function timeoutWinner() {
   const r1 = game.f1.hp / game.f1.maxhp, r2 = game.f2.hp / game.f2.maxhp;
   if (Math.abs(r1 - r2) < 0.02) return 0;
   return r1 > r2 ? 1 : 2;
 }
-function resolveKO(winner) {
+function resolveKO(winner, byTime) {
   if (game.roundState !== "play") return;
+  const decisive = winner > 0 && !byTime && game.wins[winner - 1] + 1 >= WINS_NEEDED;
   game.roundState = "ko";
   game.pendingWinner = winner;
   game.announce = winner === 0 ? "DOBLE K.O." : "K.O.";
@@ -1269,6 +1712,18 @@ function resolveKO(winner) {
   const f1 = game.f1, f2 = game.f2;
   if (winner !== 1 && f1.hp <= 0) { f1.ko = true; f1.state = "ko"; f1.vy = -260; f1.vx = -f1.facing * 120; }
   if (winner !== 2 && f2.hp <= 0) { f2.ko = true; f2.state = "ko"; f2.vy = -260; f2.vx = -f2.facing * 120; }
+  if (decisive) {                                   // ¡TERMÍNALO!: el ganador puede hacer un fatality
+    const loser = winner === 1 ? game.pick2 : game.pick1;
+    game.roundState = "finish";
+    game.finish = { t: 0, winner, done: false, after: 0, fatality: false };
+    game.announce = FEM.has(loser) ? "FINISH HER!" : "FINISH HIM!";
+    game.annTimer = 99;
+    projectiles = [];
+    sfx.scream(loser);
+    setTimeout(() => ann.say(FEM.has(loser) ? "Finish her!" : "Finish him!"), 700);
+    return;
+  }
+  sfx.scream(winner === 1 ? game.pick2 : winner === 2 ? game.pick1 : game.pick1);
   if (winner === 1) { f1.win = true; f1.state = "win"; }
   if (winner === 2) { f2.win = true; f2.state = "win"; }
   if (winner === 1 && f2.hp > 0) { f2.ko = true; f2.state = "ko"; f2.vy = -220; }
@@ -1340,6 +1795,7 @@ function moveCur(cur, dx, dy) {
   return r * 3 + c;
 }
 function updateSelect() {
+  if (pressed["Escape"] || pressed["Backspace"]) { goTitle(); return; }
   // Player 1 controls (always active)
   if (!game.lock1) {
     if (pressed[MAP1.left]) { game.cur1 = moveCur(game.cur1, -1, 0); sfx.ui(); }
@@ -1405,12 +1861,24 @@ function render() {
   drawShadow(f1); drawShadow(f2);
   drawFighter(f1); drawFighter(f2);
   for (const pr of projectiles) drawProjectile(pr);
+  for (const p of particles) if (p.kind === "smoke") drawParticle(p);
+  ctx.globalCompositeOperation = "lighter";                // brillos aditivos
+  for (const p of particles) if (p.kind === "glow") drawParticle(p);
+  ctx.globalCompositeOperation = "source-over";
   for (const p of particles) if (p.kind === "spark" || p.kind === "ring") drawParticle(p);
+  drawCallout();
 
   ctx.restore();
 
   drawHUD();
   if (game.announce) drawAnnounce(game.announce);
+  if ((game.redFlash || 0) > 0) { ctx.fillStyle = "rgba(190,0,0," + Math.min(0.5, game.redFlash * 0.6) + ")"; ctx.fillRect(0, 0, W, H); }
+  if (game.roundState === "finish" && game.finish && !game.finish.done && (game.mode === 2 || game.finish.winner === 1)) {
+    ctx.save(); ctx.textAlign = "center"; ctx.font = "bold 20px monospace";
+    ctx.fillStyle = "#fff"; ctx.shadowColor = "#000"; ctx.shadowBlur = 6;
+    ctx.fillText("Acercate y apretá ESPECIAL", W / 2, H * 0.66);
+    ctx.restore();
+  }
   if (game.scene === "roundend") drawRoundEnd();
   if (game.scene === "matchend") drawMatchEnd();
   if (game.paused) drawPause();
@@ -1425,6 +1893,19 @@ function drawParticle(p) {
     ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 7); ctx.stroke();
     ctx.fillStyle = "#fff"; ctx.globalAlpha = a * 0.5;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r0 * a + 2, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (p.kind === "smoke") {
+    ctx.globalAlpha = a * 0.55; ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.6 - a * 0.6), 0, 7); ctx.fill();
+    ctx.globalAlpha = a * 0.35; ctx.fillStyle = "#0a0712";
+    ctx.beginPath(); ctx.arc(p.x + 3, p.y + 3, p.r * (1.1 - a * 0.4), 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (p.kind === "glow") {
+    const rr = p.r * (0.5 + a * 0.6);
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+    g.addColorStop(0, p.color); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = a * 0.8; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 7); ctx.fill();
     ctx.globalAlpha = 1;
   } else if (p.kind === "dust") {
     ctx.fillStyle = `rgba(200,205,225,${a * .5})`;
@@ -1449,9 +1930,35 @@ function drawProjectile(p) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(dir, 1);
+  if (p.boosted) ctx.scale(1.3, 1.3);
+  {                                             // halo aditivo detrás de todo proyectil
+    const pul = 1 + 0.15 * Math.sin(p.spin * 3);
+    const hr = p.r * 3.2 * pul;
+    const hg = ctx.createRadialGradient(0, 0, 0, 0, 0, hr);
+    hg.addColorStop(0, p.color); hg.addColorStop(0.35, p.color + "88"); hg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.55;
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, hr, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  }
   ctx.shadowColor = p.color; ctx.shadowBlur = 16;
 
-  if (p.shape === "bolt") {                     // rayo de Lupita: zigzag eléctrico
+  if (p.shape === "wave") {                     // onda que corre por el piso (Terremoto / Ola de Chi)
+    const hgt = p.r * 2.6;
+    for (let i = 0; i < 3; i++) {
+      const ph = p.spin * 2 + i * 1.3, wob = Math.sin(ph) * 4;
+      ctx.globalAlpha = 0.9 - i * 0.25;
+      ctx.strokeStyle = i === 0 ? "#fff" : p.color; ctx.lineWidth = 6 - i * 1.5; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-26 - i * 14, p.r);
+      ctx.quadraticCurveTo(-4 - i * 10, -hgt - wob + i * 8, 12 - i * 8, p.r);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.fillStyle = "#6a5a4a";
+    for (let i = 0; i < 4; i++) {                // piedritas que salta
+      const rx = -18 + i * 9, ry = p.r - Math.abs(Math.sin(p.spin * 3 + i * 1.7)) * hgt * 0.7;
+      ctx.beginPath(); ctx.arc(rx, ry, 2.5 + (i % 2), 0, 7); ctx.fill();
+    }
+  } else if (p.shape === "bolt") {                     // rayo de Lupita: zigzag eléctrico
     const flick = 0.7 + 0.3 * Math.sin(p.spin * 6);
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.lineCap = "round";
     ctx.globalAlpha = flick;
@@ -1595,14 +2102,69 @@ function drawStage(id, t) {
 /* ---------- fighter drawing ---------- */
 /* sprites reales recortados de las hojas de personaje (assets/sprites/<id>.png) */
 const SPRITES = {}, SPRITES_W = {};
+// Manos reales recortadas del propio sprite (px del PNG): c = centro del puño, r = radio, s = hombro
+const HAND = {
+  michiloco: { col: "#e6e6ec", cx: 476, cy: 188, r: 34, sx: 430, sy: 232 },
+  bruce:     { col: "#6b4226", cx: 218, cy: 181, r: 27, sx: 258, sy: 200 },
+  nocturna:  { col: "#3b2a58", cx: 277, cy: 307, r: 24, sx: 232, sy: 200 },
+  viper:     { col: "#3c5430", cx: 412, cy: 366, r: 28, sx: 378, sy: 302 },
+  yubari:    { col: "#8db06a", cx: 462, cy: 168, r: 32, sx: 395, sy: 238 },
+  ratin:     { col: "#3d4d73", cx: 261, cy: 238, r: 22, sx: 200, sy: 225 },
+};
+const HAND_CUT = {}, ARM_COL = {};
+function buildHand(id, im) {
+  const h = HAND[id]; if (!h) return;
+  try {
+    const d = Math.ceil(h.r * 2), c = document.createElement("canvas"); c.width = c.height = d;
+    const g = c.getContext("2d");
+    g.drawImage(im, h.cx - h.r, h.cy - h.r, d, d, 0, 0, d, d);
+    g.globalCompositeOperation = "destination-in";            // borde suave para que se funda con el fondo
+    const gr = g.createRadialGradient(h.r, h.r, 0, h.r, h.r, h.r);
+    gr.addColorStop(0, "#000"); gr.addColorStop(0.62, "#000"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, d, d);
+    HAND_CUT[id] = c;
+    const sc = document.createElement("canvas"); sc.width = sc.height = 1;      // color de la manga (entre hombro y mano)
+    const sg = sc.getContext("2d");
+    const mx = Math.round(h.ax !== undefined ? h.ax : h.sx * 0.5 + h.cx * 0.5), my = Math.round(h.ay !== undefined ? h.ay : h.sy * 0.5 + h.cy * 0.5);
+    sg.drawImage(im, mx - 3, my - 3, 6, 6, 0, 0, 1, 1);
+    const p = sg.getImageData(0, 0, 1, 1).data;
+    ARM_COL[id] = p[3] > 60 ? "rgb(" + p[0] + "," + p[1] + "," + p[2] + ")" : null;
+  } catch (e) { delete HAND_CUT[id]; }
+}
 (function preloadSprites() {
   for (const r of ROSTER) {
     const im = new Image();
-    im.onload = () => { SPRITES[r.id] = im; SPRITES_W[r.id] = tintCanvas(im, "#ffffff"); };
+    im.onload = () => { SPRITES[r.id] = im; SPRITES_W[r.id] = tintCanvas(im, "#ffffff"); buildHand(r.id, im); };
     im.onerror = () => { /* sin sprite -> dibujo procedural de reserva */ };
     im.src = (window.SPRITE_DATA && window.SPRITE_DATA[r.id]) || ("assets/sprites/" + r.id + ".png");
   }
 })();
+/* poses de acción generadas con IA (assets/sprites/poses/<id>_<pose>.png, las arma assets/_poses.py).
+   Si un personaje no tiene una pose, se usa su sprite base deformado como antes. */
+const POSE_TYPES = ["punch", "kick", "hurt", "cast"];
+const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.map((p) => r.id + "_" + p));   // los 9 x 4
+const POSE_IMG = {};
+(function preloadPoses() {
+  for (const key of POSES_AVAILABLE) {
+    const im = new Image();
+    im.onload = () => { POSE_IMG[key] = im; };
+    im.src = (window.SPRITE_DATA && window.SPRITE_DATA[key]) || ("assets/sprites/poses/" + key + ".png");
+  }
+})();
+const POSE_PUNCH = new Set(["light", "mpunch", "hpunch", "upper", "riposte", "grab"]);
+const POSE_KICK = new Set(["lkick", "mkick", "heavy", "clow", "air"]);
+function poseKey(f) {                              // qué pose corresponde al estado actual
+  if (f.ko || (f.state === "hitstun" && !f.blocking)) return "hurt";
+  const a = f.atk;
+  if (!a || (f.state !== "attack" && f.state !== "special")) return null;
+  const d = a.def, end = d.startup + (d.active || 0) + (d.recovery || 0) * 0.6;
+  if (a.t < d.startup * 0.4 || a.t > end) return null;              // amague y vuelta: pose base
+  if (f.state === "special") return a.type === "rise" ? "kick" : "cast";
+  if (POSE_PUNCH.has(a.type)) return "punch";
+  if (POSE_KICK.has(a.type)) return "kick";
+  if (a.type === "projectile") return "cast";                         // arrojadizo
+  return null;
+}
 function tintCanvas(im, color) {
   const c = document.createElement("canvas");
   c.width = im.width; c.height = im.height;
@@ -1611,6 +2173,11 @@ function tintCanvas(im, color) {
   x.globalCompositeOperation = "source-in";
   x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
   return c;
+}
+const SPRITE_TINT = {};
+function tintedSprite(id, im, color) {             // silueta del sprite pintada de un color (cacheada)
+  const key = id + color;
+  return SPRITE_TINT[key] || (SPRITE_TINT[key] = tintCanvas(im, color));
 }
 const SPRITE_H = 118; // altura del sprite en unidades locales (antes de f.scale)
 
@@ -1719,9 +2286,138 @@ function drawWeaponLocal(kind, e, col) {
     if (e > 0.7) { ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.beginPath(); ctx.arc(24 + e * 78, 4, 3, 0, 7); ctx.fill(); }
   }
 }
+const FX_TYPES = new Set(["light", "mpunch", "hpunch", "lkick", "mkick", "heavy", "clow", "air", "upper", "grab", "riposte"]);
+function drawAttackFx(f) {
+  const a = f.atk, d = a.def, col = f.char.col;
+  const act = a.t - d.startup, dur = d.active || 0.05;
+  if (act < 0 || act > dur + 0.12) return;
+  const e = clamp(act / dur, 0, 1);
+  const fade = act <= dur ? 1 : clamp(1 - (act - dur) / 0.12, 0, 1);
+  const x0 = d.reach[0], x1 = d.reach[1], len = x1 - x0, cy = d.hy + d.h / 2;
+  const t = a.type, kick = t === "lkick" || t === "mkick" || t === "heavy";
+  const wpn = (t === "light" || ((t === "mpunch" || t === "hpunch" || t === "heavy") && d.weapon)) ? MELEE_WEAPON[f.char.id] : null;
+  const glow = col.trim || "#ffffff";
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const stroke = (w, c, al) => { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.globalAlpha = al * fade; ctx.stroke(); };
+  if (wpn === "whip") {                              // látigo: línea que se estira hasta el alcance real
+    const tip = x0 + len * Math.min(1, e * 1.6), sy = -SPRITE_H * 0.55;
+    ctx.beginPath(); ctx.moveTo(24, sy); ctx.quadraticCurveTo((24 + tip) / 2, sy - 18 * Math.sin(e * Math.PI), tip, sy + 4);
+    stroke(7, glow, 0.25); stroke(2.5, "#fff", 0.95);
+    ctx.globalAlpha = fade; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(tip, sy + 4, 3 + e * 2, 0, 7); ctx.fill();
+  } else if (wpn === "katana") {                     // tajo en arco
+    const r = Math.max(40, len * 0.75), cx = x0 + r * 0.35, cyy = cy + 6, a0 = -2.3;
+    ctx.beginPath(); ctx.arc(cx, cyy, r, a0, a0 + 2.9 * e);
+    stroke(14, glow, 0.22); stroke(5, "#fff", 0.9);
+  } else if (wpn === "hammer") {                     // martillazo
+    const r = Math.max(48, len * 0.7), cx = x0 + 10, cyy = cy - 10, a0 = -2.6;
+    ctx.beginPath(); ctx.arc(cx, cyy, r, a0, a0 + 3.1 * e);
+    stroke(18, glow, 0.25); stroke(6, "#fff", 0.9);
+  } else if (wpn === "nunchaku") {                   // giro
+    const cx = (x0 + x1) / 2;
+    ctx.beginPath(); ctx.arc(cx, cy, Math.max(18, len * 0.35), e * 6, 4.2 + e * 6);
+    stroke(8, glow, 0.25); stroke(3, "#fff", 0.9);
+  } else if (wpn) {                                  // báculo / bo / cuchillo: estocada
+    const tip = x0 + len * Math.min(1, e * 1.5);
+    ctx.beginPath(); ctx.moveTo(x0, cy); ctx.lineTo(tip, cy);
+    stroke(10, glow, 0.22); stroke(3.5, "#fff", 0.95);
+  } else if (t === "upper") {                        // uppercut: estelas hacia arriba
+    const cx = x0 + len * 0.6;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath(); ctx.moveTo(cx + i * 10, -10); ctx.lineTo(cx + i * 14, -10 - SPRITE_H * 0.8 * e); stroke(5, "#fff", 0.8);
+    }
+  } else if (kick || t === "air") {                  // patada: media luna
+    const r = Math.max(34, len * 0.8), cx = x0 + 4, cyy = t === "air" ? cy - 10 : cy + 6;
+    const a0 = t === "air" ? -0.1 : -1.15;
+    ctx.beginPath(); ctx.arc(cx, cyy, r, a0, a0 + (t === "air" ? 1.5 : 2.1) * e);
+    stroke(16, glow, 0.22); stroke(5, "#fff", 0.85);
+  } else if (t === "clow") {                         // barrido rasante
+    const r = Math.max(40, len * 0.9);
+    ctx.beginPath(); ctx.arc(x0, -8, r, -1.5, -1.5 + 1.6 * e);
+    stroke(16, glow, 0.22); stroke(5, "#fff", 0.85);
+  } else if (t === "grab" || t === "riposte") {
+    ctx.beginPath(); ctx.arc(x1 - 10, cy, 14 + e * 10, 0, 7); stroke(5, "#fff", 0.8);
+  } else {                                           // puños: líneas de velocidad + onda en la punta
+    const strong = t === "hpunch", tip = x0 + len * Math.min(1, e * 1.4);
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath(); ctx.moveTo(tip - 34 - (strong ? 14 : 0), cy + i * 7); ctx.lineTo(tip, cy + i * 7);
+      stroke(strong ? 4 : 3, "#fff", 0.75 - Math.abs(i) * 0.2);
+    }
+    ctx.beginPath(); ctx.arc(tip, cy, (strong ? 15 : 10) + e * 6, -1.1, 1.1);
+    stroke(strong ? 7 : 5, glow, 0.6);
+  }
+  ctx.globalAlpha = 1;
+}
+const PUNCHES = new Set(["light", "mpunch", "hpunch"]);
+const KICKS = new Set(["lkick", "mkick", "heavy", "clow"]);
+// extensión 0..1 del miembro: amaga atrás (<0), sale rápido, se mantiene y vuelve
+function limbE(a) {
+  const d = a.def, su = d.startup, ac = d.active || 0.05, rc = d.recovery || 0.1;
+  if (a.t < su) return -0.25 * (a.t / su);
+  if (a.t < su + ac) return clamp((a.t - su) / (ac * 0.5), 0, 1);
+  return 1 - clamp((a.t - su - ac) / (rc * 0.55), 0, 1);
+}
+// se dibuja DENTRO de la transformación del cuerpo (acompaña la deformación del sprite)
+// tubo curvo con grosor que varía (brazo estirado / cola); devuelve los puntos
+function tube(p0, c, p1, w0, w1, outer, inner, N) {
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, v = 1 - u;
+    pts.push({ x: v * v * p0.x + 2 * v * u * c.x + u * u * p1.x, y: v * v * p0.y + 2 * v * u * c.y + u * u * p1.y, w: w0 + (w1 - w0) * u });
+  }
+  for (const [col, extra] of [[outer, 3], [inner, 0]]) {
+    ctx.strokeStyle = col;
+    for (let i = 0; i < N; i++) {
+      ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+      ctx.lineWidth = pts[i].w + extra; ctx.stroke();
+    }
+  }
+  return pts;
+}
+function drawLimbFx(f, im, flipImg, k) {
+  const a = f.atk, d = a.def, t = a.type, id = f.char.id, E = limbE(a);
+  const toL = (px, py) => ({ x: flipImg * (px - im.width / 2) * k, y: (py - im.height) * k });
+  if (Math.abs(E) < 0.03) return;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  if (PUNCHES.has(t) && HAND_CUT[id]) {                     // la mano del propio sprite se aleja del cuerpo
+    const h = HAND[id], rest = toL(h.cx, h.cy), sh = toL(h.sx, h.sy), rl = h.r * k;
+    const tx = Math.max(rest.x + 30, Math.min(d.reach[1] * 0.7, 68));
+    const cyHit = d.hy + d.h / 2;
+    const hx = rest.x + E * (tx - rest.x);
+    const hy = rest.y + E * (Math.max(rest.y, cyHit - 12) - rest.y) * 0.5;
+    const col = h.col || ARM_COL[id] || f.char.col.fur;
+    const bend = 9 * Math.max(0, E);                          // codo levemente caído al estirar
+    tube(sh, { x: (sh.x + hx) / 2, y: (sh.y + hy) / 2 + bend }, { x: hx, y: hy }, rl * 1.35, rl * 0.95,
+         id === "michiloco" ? "rgba(120,110,150,.55)" : "rgba(0,0,0,.5)", col, 10);
+    if (id === "bruce" && E > 0.55 && t === "light") {      // el látigo de Bruce sale de la mano
+      const tip = d.reach[1] * Math.min(1, (E - 0.4) * 1.6);
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + tip) / 2, hy - 14, tip, hy + 4);
+      ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.lineWidth = 6; ctx.stroke();
+      ctx.strokeStyle = "#5a3a1c"; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+    ctx.save(); ctx.translate(hx, hy); ctx.scale(flipImg, 1);
+    ctx.drawImage(HAND_CUT[id], -rl, -rl, rl * 2, rl * 2);
+    ctx.restore();
+  } else if (id === "viper" && KICKS.has(t)) {              // Viper pega con la cola
+    const root = toL(385, 440);
+    const hi = t === "heavy", yy = t === "clow" ? -8 : t === "lkick" ? -15 : t === "mkick" ? -26 : -12;
+    const reach = d.reach[1] * 0.95;
+    const tipX = E < 0 ? root.x + 22 * E : root.x + 6 + E * (reach - root.x - 6);
+    const tipY = hi ? yy - 46 * Math.max(0, E) : yy;
+    const bulge = 10 + 16 * Math.sin(Math.max(0, E) * Math.PI);
+    const cx = (root.x + tipX) / 2, cy = Math.min(root.y, tipY) - bulge * (hi ? 0.2 : 1) + (hi ? 12 : 0);
+    const tp = tube({ x: root.x, y: root.y }, { x: cx, y: cy }, { x: tipX, y: tipY }, 11, 2, "#101a0e", "#3a5230", 18);
+    ctx.setLineDash([4, 6]);                                                   // dibujo dorado como en el cuerpo
+    ctx.strokeStyle = "rgba(201,164,76,.85)"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(tp[2].x, tp[2].y);
+    for (let i = 3; i < tp.length - 1; i++) ctx.lineTo(tp[i].x, tp[i].y);
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+}
 function drawSpriteFighter(f) {
-  const im = SPRITES[f.char.id], s = f.scale;
-  const k = SPRITE_H / im.height, w = im.width * k, h = im.height * k;
+  const pk = poseKey(f), pim = pk && POSE_IMG[f.char.id + "_" + pk];
+  const im = pim || SPRITES[f.char.id], s = f.scale;
+  const tkey = f.char.id + (pim ? "_" + pk : "");
+  const k = SPRITE_H / SPRITES[f.char.id].height, w = im.width * k, h = im.height * k;   // escala del sprite base (las poses pueden ser más altas)
   const t = f.st, st = f.state;
   const flipImg = f.char.art.flip ? -1 : 1;      // algunos dibujos originales miran al revés
 
@@ -1730,7 +2426,7 @@ function drawSpriteFighter(f) {
   if (f.ko) { const lie = clamp(f.st * 3, 0, 1); ctx.rotate(-f.facing * lie * Math.PI / 2.2); ctx.translate(0, -6 * s); }
   ctx.scale(f.facing * s, s);
 
-  let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1;
+  let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, sprAlpha = 1;
   const breathe = Math.sin(t * 5.1);
 
   if (st === "idle" || st === "block" || st === "crouch") {
@@ -1759,7 +2455,16 @@ function drawSpriteFighter(f) {
     sy = 0.93; sx = 1.06;
     dy += Math.sin(e * 42) * 1.6;                     // sacudida
   }
+  let flipAng = 0;
+  if (st === "jump" && f.flipDir) {                      // vuelta mortal (adelante +, atrás −)
+    const dur = 2 * JUMPV * f.char.stats.jump / G;
+    const pr = clamp(f.airT / dur / 0.9, 0, 1);
+    flipAng = f.flipDir * pr * Math.PI * 2;
+    const tuck = Math.sin(pr * Math.PI);
+    rot = 0; dy = 0; sx = 1 - tuck * 0.1; sy = 1 - tuck * 0.12;
+  }
   if (f.blocking) { sx = 0.9; dx = -4; sy = 1.02; }
+  if (f.blocking && f.crouching) { sx = 1.1; sy = 0.62; dx = -3; }   // bloqueo bajo
   if (f.win) { dy = -Math.abs(Math.sin(t * 7)) * 8; rot = Math.sin(t * 3) * 0.06; }
 
   if ((st === "attack" || st === "special") && f.atk) {
@@ -1772,16 +2477,48 @@ function drawSpriteFighter(f) {
     const drive = -anticip * 0.55 + strike;                           // atrás y luego adelante
     const over = settle > 0 && settle < 0.4 ? -(0.4 - settle) * 0.45 : 0;   // rebote al volver
     if (kd === "dash") { dx = 10 + strike * 6; rot = -0.14; sx = 1.05 + strike * 0.06; }
+    else if (kd === "teleport") {                                      // se desvanece y reaparece
+      const half = su * 0.55;
+      sprAlpha = a.t < half ? 1 - a.t / half : a.t < su ? (a.t - half) / (su - half) : 1;
+      sx = 0.7 + 0.3 * sprAlpha; sy = 1 + (1 - sprAlpha) * 0.12;
+      if (a.t >= su) { dx = strike * 16; rot = -strike * 0.08; }
+    }
+    else if (kd === "rise") {                                          // remolino ascendente
+      const spinP = a.t >= su && a.t < su + ac ? (a.t - su) / ac : 0;
+      sx = spinP ? Math.cos(spinP * Math.PI * 6) * 0.9 : 1 - anticip * 0.1;   // gira (el sprite "da vueltas")
+      if (spinP && Math.abs(sx) < 0.25) sx = sx < 0 ? -0.25 : 0.25;
+      sy = 1 + (spinP ? 0.1 : -anticip * 0.15); rot = spinP ? -0.1 : 0;
+    }
     else if (kd === "projectile") {
       dx = drive * 13; rot = -drive * 0.07;
       sx = 1 + Math.max(0, drive) * 0.09; sy = 1 - Math.max(0, drive) * 0.05;
     }
     else if (kd === "counter") { rot = -0.05; dy = -2; sy = 1.03; }
+    else if (kd === "lkick" || kd === "mkick" || kd === "heavy") {   // patada: se inclina atrás y salta
+      const pw = kd === "heavy" ? 1.25 : kd === "mkick" ? 1.05 : 0.85;
+      dx = -anticip * 5 + strike * 10 * pw + over * 8;
+      rot = -(anticip * 0.08 + strike * 0.2 * pw);
+      dy = -strike * 9 * pw;
+      sx = 1 + strike * 0.06; sy = 1 + strike * 0.03;
+    }
+    else if (kd === "clow") {                                          // barrido: se tira al piso
+      sy = 1 - (anticip * 0.14 + strike * 0.30); sx = 1.08 + strike * 0.10;
+      dx = 6 + strike * 16 + over * 6; rot = strike * 0.10;
+    }
+    else if (kd === "upper") {                                         // uppercut: sube estirado
+      sy = 1 + strike * 0.16 - anticip * 0.12; sx = 1 - strike * 0.06;
+      dy = -strike * 14 + anticip * 3; dx = strike * 10 - anticip * 6; rot = -0.08 * strike;
+    }
+    else if (kd === "hpunch") {                                        // golpe fuerte: mete todo el cuerpo
+      dx = (drive + over) * 24;
+      sx = 1 + Math.max(0, drive) * 0.18; sy = 1 - Math.max(0, drive) * 0.09 + anticip * 0.05;
+      rot = strike * 0.09 - anticip * 0.07;
+    }
     else {
       dx = (drive + over) * 17;
       sx = 1 + Math.max(0, drive) * 0.13;
       sy = 1 - Math.max(0, drive) * 0.07 + anticip * 0.04;
-      rot = -drive * 0.06 - anticip * 0.03;
+      rot = strike * 0.06 - anticip * 0.04;
     }
     if (f.crouching && kd !== "dash") sy *= 0.82;
   }
@@ -1796,92 +2533,40 @@ function drawSpriteFighter(f) {
     sx *= Math.max(0.18, 1 - Math.sin((f.turnT / 0.14) * Math.PI) * 1.05);
   }
 
-  ctx.translate(dx, dy); ctx.rotate(rot); ctx.scale(sx, sy);
+  const baseT = ctx.getTransform();                      // para dibujar el efecto del golpe sin deformarlo
+  const pv = flipAng ? SPRITE_H * 0.45 : 0;               // gira alrededor del centro del cuerpo
+  ctx.translate(dx, dy - pv); ctx.rotate(rot + flipAng); ctx.translate(0, pv); ctx.scale(sx, sy);
   ctx.save(); ctx.scale(flipImg, 1);              // espeja sólo el dibujo si mira al revés
+  if (st === "special" && f.atk) {                  // aura del poder: silueta brillante detrás del cuerpo
+    const ac = (f.sp && (f.sp.swirl || f.sp.smoke || f.sp.pcolor)) || f.char.col.trim || "#ffffff";
+    const glow = tintedSprite(tkey, im, ac);
+    const pulse = 0.55 + 0.25 * Math.sin(performance.now() / 60);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = pulse * sprAlpha * (f.sp && f.sp.boosted ? 1 : 0.75);
+    if ("filter" in ctx) ctx.filter = "blur(5px)";
+    ctx.drawImage(glow, -w * 0.54, -h * 1.05, w * 1.08, h * 1.07);
+    ctx.restore();
+  }
+  ctx.globalAlpha = sprAlpha;
   ctx.drawImage(im, -w / 2, -h, w, h);
+  ctx.globalAlpha = 1;
   if (f.flash > 0) {
     ctx.globalAlpha = Math.min(1, f.flash * 4);
-    ctx.drawImage(SPRITES_W[f.char.id], -w / 2, -h, w, h);
+    ctx.drawImage(pim ? tintedSprite(tkey, im, "#ffffff") : SPRITES_W[f.char.id], -w / 2, -h, w, h);
     ctx.globalAlpha = 1;
   }
   ctx.restore();
 
-  // manito que golpea / pierna que patea, dibujada encima del sprite
-  if ((st === "attack" || st === "special") && f.atk &&
-      ["light", "heavy", "air", "grab", "riposte"].includes(f.atk.type)) {
-    const a = f.atk, col = f.char.col;
-    const phase = a.t < a.def.startup
-      ? -0.28 * (a.t / a.def.startup)                                  // amaga hacia atrás
-      : Math.sin(clamp((a.t - a.def.startup) / a.def.active, 0, 1) * Math.PI); // sale y vuelve
-    const low = !!a.crouch;
-    const kick = a.type === "heavy" && !low;
-    const wpn = a.type === "light" ? MELEE_WEAPON[f.char.id] : null;
-    ctx.lineCap = "round";
-    if (wpn) {
-      // p: -0.28 (amagado) .. 0 .. 1 (extendido); 'e' = extensión útil 0..1
-      const p = phase, e = Math.max(0, p);
-      const style = WEAPON_STYLE[wpn] || "thrust";
-      const sh = { x: 2, y: -SPRITE_H * 0.58 };            // hombro
-      const armLen = 30;
-      let wr, wristAng, bend;
-      if (style === "swing") {                             // martillo: de arriba-atrás a adelante-abajo
-        const ang = -2.5 + (p + 0.28) / 1.28 * 2.35;       // rad respecto al hombro
-        wr = { x: sh.x + Math.cos(ang) * armLen, y: sh.y + Math.sin(ang) * armLen };
-        wristAng = ang + 1.35; bend = -16;
-      } else if (style === "slash") {                      // katana: diagonal por encima del hombro
-        const u = (p + 0.28) / 1.28;
-        const ang = -2.2 + (u < 0.35 ? -0.3 * (0.35 - u) : (u - 0.35) / 0.65 * 2.6);
-        wr = { x: sh.x + Math.cos(ang) * armLen, y: sh.y + Math.sin(ang) * armLen };
-        wristAng = ang + 0.5; bend = -14;
-      } else if (style === "crack") {                      // látigo: la mano restalla adelante
-        wr = { x: sh.x + (p < 0 ? p * 8 : e * 26), y: sh.y + 4 - e * 4 };
-        wristAng = -e * 0.3; bend = 10;
-      } else if (style === "spin") {                       // nunchaku: mano casi fija, el arma gira
-        wr = { x: sh.x + 6 + e * 14, y: sh.y + 6 };
-        wristAng = 0; bend = 9;
-      } else {                                             // thrust: báculo / bo / cuchillo
-        const back = p < 0 ? p : 0, fwd = e;
-        const reach = wpn === "knife" ? 22 : 30;
-        wr = { x: sh.x + back * 14 + fwd * reach, y: sh.y + 8 - fwd * 3 };
-        wristAng = -fwd * 0.12; bend = 8;
-      }
-      const el = jointMid(sh, wr, bend);
-      // estela del arma en la parte rápida del golpe
-      if (e > 0.25 && (style === "slash" || style === "swing")) {
-        ctx.strokeStyle = "rgba(255,255,255," + Math.min(0.5, (e - 0.2) * 0.8) + ")";
-        ctx.lineWidth = style === "swing" ? 7 : 5;
-        ctx.beginPath(); ctx.arc(sh.x, sh.y, armLen + 20, wristAng - 1.1, wristAng + 0.2); ctx.stroke();
-      }
-      limb2(sh, el, wr, col.fur, 8);
-      ctx.save();
-      ctx.translate(wr.x, wr.y); ctx.rotate(wristAng);
-      drawWeaponLocal(wpn, e, col);
-      ctx.restore();
-    } else if (kick) {
-      const hx = 2, hy = -SPRITE_H * 0.34;
-      const fx = hx + phase * 60, fy = -SPRITE_H * 0.30 + phase * 6;
-      ctx.strokeStyle = col.fur; ctx.lineWidth = 11;
-      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(fx, fy); ctx.stroke();
-      ctx.fillStyle = col.accent || col.fur2 || col.fur;
-      ctx.beginPath(); ctx.ellipse(fx + 4, fy, 9, 6, 0, 0, 7); ctx.fill();
-    } else {
-      const shx = 4, shy = -SPRITE_H * (low ? 0.34 : 0.56);
-      const reach = low ? 40 : (a.type === "grab" || a.type === "riposte" ? 54 : 46);
-      const px = shx + phase * reach, py = shy + phase * (low ? 10 : 4);
-      ctx.strokeStyle = col.fur; ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.moveTo(shx, shy); ctx.lineTo(px, py); ctx.stroke();
-      ctx.fillStyle = col.fur2 || col.fur;
-      ctx.beginPath(); ctx.arc(px, py, 7, 0, 7); ctx.fill();
-      ctx.fillStyle = col.accent || "rgba(0,0,0,.25)";
-      ctx.beginPath(); ctx.arc(px, py, 3, 0, 7); ctx.fill();
-    }
-    if (phase > 0.5 && !wpn) {
-      ctx.strokeStyle = "rgba(255,255,255," + (phase - 0.45) * 0.9 + ")";
-      ctx.lineWidth = 3;
-      const ex = (kick ? 6 : 8) + phase * (kick ? 58 : 46);
-      const ey = kick ? -SPRITE_H * 0.30 : -SPRITE_H * (low ? 0.34 : 0.56);
-      ctx.beginPath(); ctx.arc(ex, ey, kick ? 14 : 12, -0.7, 0.7); ctx.stroke();
-    }
+  // mano real (recortada del sprite) / cola de Viper, dentro de la transformación del cuerpo
+  const limb = !pim && (st === "attack" || st === "special") && f.atk &&
+    ((PUNCHES.has(f.atk.type) && HAND_CUT[f.char.id]) || (f.char.id === "viper" && KICKS.has(f.atk.type)));
+  if (limb) drawLimbFx(f, im, flipImg, k);
+
+  // estela del golpe (para lo que no tiene mano/cola propia)
+  if ((st === "attack" || st === "special") && f.atk && FX_TYPES.has(f.atk.type) && f.atk.def.active && !limb) {
+    ctx.save(); ctx.setTransform(baseT);
+    drawAttackFx(f);
+    ctx.restore();
   }
 
   if (f.invuln > 0 && st === "special") {
@@ -1903,13 +2588,22 @@ function drawFighterFx(f) {
   if (f.state === "special" && f.atk) {
     const a = f.atk;
     if (a.type === "dash") {
-      ctx.strokeStyle = f.char.sp.iframes ? "rgba(180,160,255,.55)" : "rgba(255,255,255,.4)";
+      ctx.strokeStyle = f.sp.iframes ? "rgba(180,160,255,.55)" : "rgba(255,255,255,.4)";
       ctx.lineWidth = 3;
       for (let i = 1; i <= 5; i++) {
         ctx.globalAlpha = 0.5 - i * 0.09;
         ctx.beginPath(); ctx.moveTo(-i * 14 * s, -74 * s); ctx.lineTo(-i * 14 * s - 16, -14 * s); ctx.stroke();
       }
       ctx.globalAlpha = 1;
+    } else if (a.type === "rise" && a.launched && a.t < a.def.startup + a.def.active) {   // torbellino
+      const col = f.sp.swirl || "#ffffff", tt = performance.now() / 1000;
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 4; i++) {
+        const yy = -(20 + i * 30) * s, rx = (34 - i * 3) * s, ph = tt * 18 + i * 1.4;
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.55 - i * 0.08; ctx.lineWidth = 5 - i;
+        ctx.beginPath(); ctx.ellipse(0, yy, rx, 9 * s, 0, ph, ph + 3.6); ctx.stroke();
+      }
+      ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
     } else if (a.type === "rope") {
       const prog = clamp((a.t - a.def.startup) / a.def.active, 0, 1);
       ctx.strokeStyle = "#b98a4a"; ctx.lineWidth = 4;
@@ -2226,7 +2920,7 @@ function drawFighter(f) {
 
   // dash streak
   if (f.state === "special" && f.atk && f.atk.type === "dash") {
-    ctx.strokeStyle = f.char.sp.iframes ? "rgba(180,160,255,.6)" : "rgba(255,255,255,.4)";
+    ctx.strokeStyle = f.sp.iframes ? "rgba(180,160,255,.6)" : "rgba(255,255,255,.4)";
     ctx.lineWidth = 3;
     for (let i = 1; i <= 4; i++) {
       ctx.globalAlpha = 0.5 - i * 0.1;
@@ -2331,6 +3025,34 @@ function drawHealth(f, x, y, right) {
 }
 
 /* ---------- overlays ---------- */
+function drawCallout() {                          // nombre del especial que se acaba de hacer
+  const c = game.callout;
+  if (!c || c.t <= 0) return;
+  c.t -= 1 / 60;
+  const a = clamp(c.t / 0.3, 0, 1), rise = (1.1 - c.t) * 22;
+  ctx.save(); ctx.textAlign = "center";
+  ctx.font = `bold ${c.boost ? 22 : 18}px monospace`;
+  const x = clamp(c.who.x, 120, W - 120), y = c.who.y - 128 * c.who.scale - rise;
+  ctx.globalAlpha = a; ctx.lineWidth = 5; ctx.strokeStyle = "#000";
+  ctx.strokeText(c.text, x, y);
+  ctx.fillStyle = c.col; ctx.shadowColor = c.col; ctx.shadowBlur = 12;
+  ctx.fillText(c.text, x, y);
+  ctx.restore();
+}
+function drawMoveList(f, x, align) {             // lista de movimientos (en la pausa)
+  const c = f.char, lines = [[c.name.toUpperCase(), "#ffd24a"]];
+  for (const m of MOTIONS) {
+    const sp = spOf(c, m.slot);
+    const lab = f.facing < 0 ? m.label.replace(/[←→]/g, (ch) => ch === "←" ? "→" : "←") : m.label;   // flechas según hacia dónde mira
+    if (sp) lines.push([sp.name, "#eef2ff"], ["  " + lab, "#8fd8ff"]);
+  }
+  if (c.th) lines.push([c.th.name, "#eef2ff"], ["  ↓ + Golpe suave", "#8fd8ff"]);
+  lines.push(["Uppercut", "#eef2ff"], ["  ↓ + Golpe fuerte", "#8fd8ff"]);
+  lines.push(["Mejorado: + BLOQUEO (½ barra)", "#ff9a6a"]);
+  ctx.textAlign = align; ctx.font = "12px monospace";
+  lines.forEach(([t, col], i) => { ctx.fillStyle = col; ctx.fillText(t, x, 120 + i * 17); });
+  ctx.textAlign = "left";
+}
 function drawAnnounce(text) {
   ctx.save();
   ctx.textAlign = "center";
@@ -2362,9 +3084,16 @@ function drawMatchEnd() {
 function drawPause() {
   ctx.fillStyle = "#000b"; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = "center"; ctx.fillStyle = "#eef2ff"; ctx.font = "bold 40px monospace";
-  ctx.fillText("PAUSA", W / 2, H / 2);
-  ctx.font = "14px monospace"; ctx.fillStyle = "#8b95b8";
-  ctx.fillText("P para continuar · R para reiniciar combate", W / 2, H / 2 + 30);
+  ctx.fillText("PAUSA", W / 2, PAUSE_Y0 - 70);
+  if (game.f1 && game.f2) { drawMoveList(game.f1, 22, "left"); drawMoveList(game.f2, W - 22, "right"); }
+  ctx.font = "bold 22px monospace";
+  for (let i = 0; i < PAUSE_ITEMS.length; i++) {
+    const sel = game.pauseSel === i;
+    ctx.fillStyle = sel ? "#4aa3ff" : "#cdd5f0";
+    ctx.fillText((sel ? "▶  " : "") + PAUSE_ITEMS[i], W / 2, PAUSE_Y0 + i * PAUSE_ROW);
+  }
+  ctx.font = "13px monospace"; ctx.fillStyle = "#8b95b8";
+  ctx.fillText("↑ ↓ elegir · Enter / golpe aceptar · ESC o P continuar", W / 2, PAUSE_Y0 + PAUSE_ITEMS.length * PAUSE_ROW + 10);
   ctx.textAlign = "left";
 }
 
@@ -2418,7 +3147,7 @@ function drawControls() {
 
   const rows = ctrlRows();
   const colX = [W * 0.10, W * 0.56];
-  const top = 100, rh = 34;
+  const top = 86, rh = 26;
   for (const pl of [1, 2]) {
     const x = colX[pl - 1];
     ctx.textAlign = "left";
@@ -2432,7 +3161,7 @@ function drawControls() {
       const selected = game.ctrlCursor === idx;
       if (selected) {
         ctx.fillStyle = "#ffffff14";
-        roundRect(x - 8, y - 18, W * 0.36, 26, 6); ctx.fill();
+        roundRect(x - 8, y - 16, W * 0.36, 22, 6); ctx.fill();
       }
       ctx.fillStyle = selected ? "#eef2ff" : "#b9c2e0";
       ctx.font = "14px monospace";
@@ -2448,7 +3177,7 @@ function drawControls() {
   }
 
   // botones
-  const btnY = top + ACTIONS.length * rh + 28;
+  const btnY = top + ACTIONS.length * rh + 22;
   const btns = [["reset", "Restaurar por defecto"], ["back", "Volver"]];
   ctx.textAlign = "center";
   ctx.font = "bold 16px monospace";
@@ -2456,7 +3185,7 @@ function drawControls() {
     const idx = ACTIONS.length * 2 + i;
     const sel = game.ctrlCursor === idx;
     ctx.fillStyle = sel ? "#4aa3ff" : "#cdd5f0";
-    ctx.fillText((sel ? "▶  " : "") + btns[i][1], W / 2, btnY + i * 34);
+    ctx.fillText((sel ? "▶  " : "") + btns[i][1], W / 2, btnY + i * 28);
   }
 
   if ([...Object.values(MAP1), ...Object.values(MAP2)].some(keyConflict)) {
@@ -2503,7 +3232,7 @@ function drawSelect() {
   // info panel for current pick(s)
   const info = ROSTER[game.mode === 2 ? game.cur1 : game.cur1];
   ctx.textAlign = "center"; ctx.fillStyle = "#8b95b8"; ctx.font = "13px monospace";
-  ctx.fillText(info.tag + "  ·  ESPECIAL: " + info.sp.name, W / 2, oy + 3 * cell + 26);
+  ctx.fillText(info.tag + "  ·  ESPECIAL: " + info.sp.name + "  ·  ↓+ESP: " + info.sp2.name, W / 2, oy + 3 * cell + 26);
   const st = info.stats;
   ctx.fillText(`VID ${st.hp}   VEL ${st.spd.toFixed(2)}   FUE ${st.pow.toFixed(2)}   PESO ${st.wt.toFixed(2)}`,
     W / 2, oy + 3 * cell + 46);
@@ -2601,6 +3330,8 @@ function puppet(char, facing, t) {
 })();
 
 /* ============================================================ GO */
+// gancho de pruebas: sólo existe si la URL termina en #debug
+if (/debug/.test(location.hash)) window.__dbg = { game, beginRound, ZEROIN, update, render, get projectiles() { return projectiles; } };
 requestAnimationFrame(frame);
 })();
 </script>
