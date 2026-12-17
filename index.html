@@ -2141,7 +2141,8 @@ function buildHand(id, im) {
 })();
 /* poses de acción generadas con IA (assets/sprites/poses/<id>_<pose>.png, las arma assets/_poses.py).
    Si un personaje no tiene una pose, se usa su sprite base deformado como antes. */
-const POSES_AVAILABLE = ["bruce_kick", "bruce_punch", "lupita_cast", "lupita_hurt", "michiloco_cast"];
+const POSE_TYPES = ["punch", "kick", "hurt", "cast"];
+const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.map((p) => r.id + "_" + p));   // los 9 x 4
 const POSE_IMG = {};
 (function preloadPoses() {
   for (const key of POSES_AVAILABLE) {
@@ -2416,7 +2417,7 @@ function drawSpriteFighter(f) {
   const pk = poseKey(f), pim = pk && POSE_IMG[f.char.id + "_" + pk];
   const im = pim || SPRITES[f.char.id], s = f.scale;
   const tkey = f.char.id + (pim ? "_" + pk : "");
-  const k = SPRITE_H / im.height, w = im.width * k, h = im.height * k;
+  const k = SPRITE_H / SPRITES[f.char.id].height, w = im.width * k, h = im.height * k;   // escala del sprite base (las poses pueden ser más altas)
   const t = f.st, st = f.state;
   const flipImg = f.char.art.flip ? -1 : 1;      // algunos dibujos originales miran al revés
 
