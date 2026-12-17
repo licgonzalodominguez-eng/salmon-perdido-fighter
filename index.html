@@ -380,7 +380,7 @@ const music = {
 
 /* ---- audio real: locutor, voces, efectos y música generados (assets/audio/*.mp3) ----
    Si un archivo no cargó todavía, se usan los sonidos sintetizados de arriba como respaldo. */
-const VLINES = ["taunt", "kiai1", "kiai2", "special", "pain1", "pain2", "ko", "win", "fatal"];
+const VLINES = ["taunt", "kiai1", "kiai2", "special", "pain1", "pain2", "ko", "win", "fatal", "fatal2", "brutal"];
 const CHAR_IDS = ["michiloco", "lupita", "bruce", "kai", "atlas", "nocturna", "viper", "yubari", "ratin", "yamamori", "akuma", "maca"];
 const ANN_KEYS = ["round1", "round2", "round3", "round4", "round5", "final", "fight", "ko", "time", "draw",
   "flawless", "finish_him", "finish_her", "fatality", "brutality", "choose"]
@@ -1821,7 +1821,7 @@ function puff(x, y, col, n) {
   for (let i = 0; i < n; i++) particles.push({ x: x + rnd(-20, 20), y: y + rnd(-20, 20), vx: rnd(-60, 60), vy: rnd(-70, -10),
     r: rnd(10, 20), life: 0.7, max: 0.7, kind: "smoke", color: col });
 }
-function fatSay(F, line) { voiceLine(F.W.char.id, line, 1); }
+function fatSay(F, line) { voiceLine(F.W.char.id, F.def.line || line, 1); }   // cada remate tiene su propia frase
 
 /* ---- las 9 secuencias ---- */
 const FATALS = {
@@ -2253,7 +2253,7 @@ function drawStar(x, y, r, rot, col) {
   ctx.fill(); ctx.restore();
 }
 const FATALS2 = {
-  michiloco: { end: 4.8, fat: 2.9, run(F, dt) {            // "Levitación": lo eleva girando y lo revienta con la mente
+  michiloco: { line: "fatal2", end: 4.8, fat: 2.9, run(F, dt) {            // "Levitación": lo eleva girando y lo revienta con la mente
     const { W, L, t } = F;
     at(F, 0, "v", () => fatSay(F, "fatal"));
     W.fo.layers = [[t < 2.3 ? "cast" : t < 2.9 ? "punch" : "win", 1]];
@@ -2275,7 +2275,7 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  lupita: { end: 4.9, fat: 3.0, run(F, dt) {               // "Lluvia de estrellas"
+  lupita: { line: "fatal2", end: 4.9, fat: 3.0, run(F, dt) {               // "Lluvia de estrellas"
     const { W, L, t } = F;
     W.fo.layers = [[t < 2.6 ? "cast" : "win", 1]];
     at(F, 0.2, "v", () => fatSay(F, "fatal"));
@@ -2295,7 +2295,7 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  bruce: { end: 5.0, fat: 2.9, run(F, dt) {                // "Dinamita"
+  bruce: { line: "fatal2", end: 5.0, fat: 2.9, run(F, dt) {                // "Dinamita"
     const { W, L, t } = F;
     W.fo.layers = [[t < 0.4 ? "windup" : t < 0.8 ? "punch" : t < 2.4 ? "block" : "win", 1]];
     at(F, 0.45, "th", () => { sfx.swing(true); fatSay(F, "fatal"); });
@@ -2321,7 +2321,7 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  kai: { end: 4.6, fat: 2.6, run(F, dt) {                  // "Corte vertical": salta por encima y lo parte al medio
+  kai: { line: "fatal2", end: 4.6, fat: 2.6, run(F, dt) {                  // "Corte vertical": salta por encima y lo parte al medio
     const { W, L, t } = F;
     if (!F.x0) F.x0 = W.x;
     W.fo.layers = [[t < 0.35 ? "windup" : t < 1.1 ? "uppercut" : t < 2.2 ? "hpunch" : "sheathe", 1]];
@@ -2338,7 +2338,7 @@ const FATALS2 = {
     ctx.beginPath(); ctx.moveTo(L.x, top); ctx.lineTo(L.x, L.y); ctx.stroke(); ctx.restore();
   } },
 
-  atlas: { end: 4.6, fat: 2.4, run(F, dt) {                // "Escudo bumerán": ida y vuelta, lo corta en rodajas
+  atlas: { line: "fatal2", end: 4.6, fat: 2.4, run(F, dt) {                // "Escudo bumerán": ida y vuelta, lo corta en rodajas
     const { W, L, t } = F;
     W.fo.layers = [[t < 0.4 ? "windup" : t < 1.9 ? "cast" : "win", 1]];
     at(F, 0.4, "th", () => { sfx.swing(true); fatSay(F, "fatal"); });
@@ -2358,7 +2358,7 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  nocturna: { end: 5.0, fat: 2.9, run(F, dt) {             // "Luna de sangre": la luna roja lo hace ceniza
+  nocturna: { line: "fatal2", end: 5.0, fat: 2.9, run(F, dt) {             // "Luna de sangre": la luna roja lo hace ceniza
     const { W, L, t } = F;
     W.fo.layers = [[t < 2.5 ? "cast" : "win", 1]];
     at(F, 0.2, "v", () => fatSay(F, "fatal"));
@@ -2380,7 +2380,7 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  viper: { end: 5.0, fat: 2.8, run(F, dt) {                // "Veneno": lo derrite en un charco
+  viper: { line: "fatal2", end: 5.0, fat: 2.8, run(F, dt) {                // "Veneno": lo derrite en un charco
     const { W, L, t } = F;
     W.fo.layers = [[t < 0.4 ? "windup" : t < 1.0 ? "cast" : "win", 1]];
     at(F, 0.4, "sp", () => { sfx.f("f_gulp", 0.8); fatSay(F, "fatal"); });
@@ -2401,7 +2401,7 @@ const FATALS2 = {
       ctx.fillStyle = "#8dff5a"; ctx.beginPath(); ctx.ellipse(L.x - 10, L.y, 14 + 30 * pw, 3 + 3 * pw, 0, 0, 7); ctx.fill(); ctx.restore(); }
   } },
 
-  yubari: { end: 5.0, fat: 3.0, run(F, dt) {               // "Palma de los mil años": un toque... y se deshace en arena
+  yubari: { line: "fatal2", end: 5.0, fat: 3.0, run(F, dt) {               // "Palma de los mil años": un toque... y se deshace en arena
     const { W, L, t } = F;
     const near = t < 0.7 ? closeIn(F, 95, dt, 260) : true;
     W.fo.layers = [[t < 0.7 ? (near ? "base" : "walk") : t < 0.95 ? "windup" : t < 1.9 ? "hpunch" : "win", 1]];
@@ -2418,7 +2418,7 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  ratin: { end: 4.8, fat: 2.7, run(F, dt) {                // "Bomba de humo": cien cortes adentro de la nube
+  ratin: { line: "fatal2", end: 4.8, fat: 2.7, run(F, dt) {                // "Bomba de humo": cien cortes adentro de la nube
     const { W, L, t } = F;
     at(F, 0.2, "smk", () => { puff(W.x, W.y - 50, "#6a6a78", 14); W.fo.hide = true; sfx.f("f_pop", 1); });
     at(F, 0.35, "smk2", () => { puff(L.x, L.y - 60, "#6a6a78", 20); fatSay(F, "fatal"); });
@@ -2434,7 +2434,7 @@ const FATALS2 = {
     ctx.beginPath(); ctx.moveTo(c.x - Math.cos(a) * 90, c.y + o - Math.sin(a) * 90); ctx.lineTo(c.x + Math.cos(a) * 90, c.y + o + Math.sin(a) * 90); ctx.stroke(); ctx.restore();
   } },
 
-  yamamori: { end: 5.0, fat: 2.0, run(F, dt) {             // "Jonrón": lo batea contra la pantalla
+  yamamori: { line: "fatal2", end: 5.0, fat: 2.0, run(F, dt) {             // "Jonrón": lo batea contra la pantalla
     const { W, L, t } = F;
     const near = t < 0.6 ? closeIn(F, 100, dt, 300) : true;
     W.fo.layers = [[t < 0.6 ? (near ? "base" : "walk") : t < 0.9 ? "windup" : t < 1.8 ? "hpunch" : "win", 1]];
@@ -2456,7 +2456,7 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  akuma: { end: 4.5, fat: 2.3, run(F, dt) {                // "Cruz de acero": dos cortes en X, se cae en cuatro
+  akuma: { line: "fatal2", end: 4.5, fat: 2.3, run(F, dt) {                // "Cruz de acero": dos cortes en X, se cae en cuatro
     const { W, L, t } = F;
     at(F, 0.15, "fl", () => { F.flash = 1; W.fo.hide = true; sfx.f("f_slashes", 1); });
     at(F, 0.55, "re", () => { W.fo.hide = false; const nx = clamp(L.x + W.facing * 140, MINX, MAXX);
@@ -2473,7 +2473,7 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  maca: { end: 5.2, fat: 3.0, run(F, dt) {                 // "Lazo y pa' arriba": lo enlaza, lo tira al cielo y cae hecho pedazos
+  maca: { line: "fatal2", end: 5.2, fat: 3.0, run(F, dt) {                 // "Lazo y pa' arriba": lo enlaza, lo tira al cielo y cae hecho pedazos
     const { W, L, t } = F;
     if (!F.L0) F.L0 = { x: L.x };
     W.fo.layers = [[t < 0.3 ? "windup" : t < 1.1 ? "cast" : t < 1.6 ? "uppercut" : "win", 1]];
@@ -2496,7 +2496,7 @@ const FATALS2 = {
 
 /* BRUTALITY: una ráfaga de golpes y el rival vuela en pedazos (igual para todos) */
 const BRUTAL_SEQ = ["punch", "kick", "hpunch", "lowpunch", "hkick", "punch", "kick", "hpunch", "jumpkick", "hkick", "punch", "uppercut"];
-const BRUTAL = { end: 4.6, fat: 2.75, label: "BRUTALITY", ann: ["brutality"], run(F, dt) {
+const BRUTAL = { line: "brutal", end: 4.6, fat: 2.75, label: "BRUTALITY", ann: ["brutality"], run(F, dt) {
   const { W, L, t } = F;
   const near = t < 0.4 ? closeIn(F, 88, dt, 520) : true;
   if (t >= 0.4) W.fo.dy = 0;
