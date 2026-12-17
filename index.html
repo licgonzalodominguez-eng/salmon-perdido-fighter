@@ -3235,7 +3235,10 @@ function buildHand(id, im) {
 /* poses de acción generadas con IA (assets/sprites/poses/<id>_<pose>.png, las arma assets/_poses.py).
    Si un personaje no tiene una pose, se usa su sprite base deformado como antes. */
 const POSE_TYPES = ["punch", "kick", "hurt", "cast"];
-const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"]).map((p) => r.id + "_" + p))   // los 9 x 6
+// cuadros de movimiento extra (caminar, cargar el golpe, agacharse, saltar, cubrirse, barrida, caído, victoria)
+const STATE_POSES = ["walk", "windup", "crouch", "jump", "block", "sweep", "fall", "win"];
+const POSES_MISSING = new Set(["viper_fall"]);   // la IA no lo quiso dibujar: cae girando como antes
+const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"], STATE_POSES).map((p) => r.id + "_" + p)).filter((k) => !POSES_MISSING.has(k))
   .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe"]);       // poses de fatality
 const POSE_IMG = {};
 (function preloadPoses() {
@@ -3247,16 +3250,29 @@ const POSE_IMG = {};
 })();
 const POSE_PUNCH = new Set(["light", "mpunch", "hpunch", "upper", "riposte", "grab"]);
 const POSE_KICK = new Set(["lkick", "mkick", "heavy", "clow", "air"]);
-function poseKey(f) {                              // qué pose corresponde al estado actual
-  if (f.ko || (f.state === "hitstun" && !f.blocking)) return "hurt";
+function hasPose(f, k) { return !!POSE_IMG[f.char.id + "_" + k]; }
+function poseKey(f) {                              // qué cuadro corresponde al estado actual
+  if (f.ko) return f.st > 0.16 && hasPose(f, "fall") ? "fall" : "hurt";
+  if (f.state === "hitstun" && !f.blocking) return "hurt";
+  if (f.win) return "win";
   const a = f.atk;
-  if (!a || (f.state !== "attack" && f.state !== "special")) return null;
-  const d = a.def, end = d.startup + (d.active || 0) + (d.recovery || 0) * 0.6;
-  if (a.t < d.startup * 0.4 || a.t > end) return null;              // amague y vuelta: pose base
-  if (f.state === "special") return a.type === "rise" ? "kick" : "cast";
-  if (POSE_PUNCH.has(a.type)) return "punch";
-  if (POSE_KICK.has(a.type)) return "kick";
-  if (a.type === "projectile") return "cast";                         // arrojadizo
+  if (a && (f.state === "attack" || f.state === "special")) {
+    const d = a.def, end = d.startup + (d.active || 0) + (d.recovery || 0) * 0.6;
+    const strikeK = a.type === "clow" && hasPose(f, "sweep") ? "sweep"
+      : f.state === "special" ? (a.type === "rise" ? "kick" : "cast")
+      : POSE_PUNCH.has(a.type) ? "punch" : POSE_KICK.has(a.type) ? "kick"
+      : a.type === "projectile" ? "cast" : null;
+    if (a.t < d.startup * 0.65) {                                     // carga: el cuerpo se prepara
+      if (f.crouching || a.type === "air" || a.type === "clow") return f.crouching ? "crouch" : null;
+      return strikeK && f.state === "attack" ? "windup" : null;
+    }
+    if (a.t <= end) return strikeK;
+    return f.crouching ? "crouch" : null;                             // vuelta a la guardia
+  }
+  if (f.crouching || f.state === "crouch") return "crouch";
+  if (f.blocking) return "block";
+  if (f.state === "jump") return "jump";
+  if (f.state === "walk") return Math.floor((f.walkT || 0) * 13 / Math.PI) % 2 ? "walk" : null;   // paso sí, paso no
   return null;
 }
 function tintCanvas(im, color) {
@@ -3788,7 +3804,8 @@ function drawSpriteFighter(f) {
 
   ctx.save();
   ctx.translate(f.x, f.y);
-  if (f.ko) { const lie = clamp(f.st * 3, 0, 1); ctx.rotate(-f.facing * lie * Math.PI / 2.2); ctx.translate(0, -6 * s); }
+  if (f.ko && !hasPose(f, "fall")) { const lie = clamp(f.st * 3, 0, 1); ctx.rotate(-f.facing * lie * Math.PI / 2.2); ctx.translate(0, -6 * s); }
+  else if (f.ko && pk === "hurt") ctx.rotate(-f.facing * f.st * 1.2);   // empieza a caer y ya cae acostado
   ctx.scale(f.facing * s, s);
 
   let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, sprAlpha = 1;
@@ -3887,6 +3904,12 @@ function drawSpriteFighter(f) {
     }
     if (f.crouching && kd !== "dash") sy *= 0.82;
   }
+
+  if (pim && (pk === "crouch" || pk === "sweep" || pk === "block" || pk === "fall")) {   // el dibujo ya está agachado / cubierto
+    sx = 1 + (sx - 1) * 0.25; sy = 1 + (sy - 1) * 0.25;
+    if (pk === "fall") { dx = 0; dy = 0; rot = 0; }
+  }
+  if (pim && pk === "jump") { sx = 1 + (sx - 1) * 0.5; sy = 1 + (sy - 1) * 0.5; }
 
   // fundido de postura: al cambiar de estado no "salta", se acomoda en ~90 ms
   {
