@@ -97,7 +97,8 @@
   <div class="hint">
     <b>P1</b>: flechas mover · Q/W/E golpe suave/medio/fuerte · A/S/D patada suave/media/fuerte · X especial · C especial 2 · Z bloquear · V arrojadizo<br>
     <b>P2</b>: I J K L mover · Y/U/O golpes · B/N/, patadas · . especial · / especial 2 · H bloquear · ; arrojadizo<br>
-    ↓+patada barrido (bajo) · ↓+golpe fuerte uppercut · ↓+golpe suave arrojadizo · Z+↓ bloqueo bajo · ↑+dirección mortal<br>
+    <b>Especiales (gratis)</b>: ← → + golpe · ↓ ← + patada · ↓ → + golpe (flechas hacia el rival) · con BLOQUEO apretado salen <b>mejorados</b> (½ barra) · lista completa en la pausa<br>
+    ↓+patada barrido (bajo) · ↓+golpe fuerte uppercut · ↓+golpe suave arrojadizo · Z+↓ bloqueo bajo · ↑+dirección mortal · atajos con barra: X · ↓+X · →+X<br>
     ESC o ☰ menú (pausa / elegir personaje / menú principal) · M silenciar · P pausa · R reiniciar &nbsp;·&nbsp; <b>se pueden cambiar en el menú → CONTROLES</b>
   </div>
 
@@ -536,6 +537,7 @@ const ROSTER = [
     th:{name:"Bomba de Tinta", shape:"energy", pcolor:"#a89bff", speed:330, vy:-330, g:1100, r:13, dmg:8, cd:1.1},
     mv:{ light:{ startup:0.06, active:0.05, recovery:0.14, dmg:6, reach:[24,70], kb:130 },
          heavy:{ startup:0.14, active:0.08, recovery:0.28, dmg:11, reach:[20,92], kb:260, pop:-80 } },
+    sp3:{name:"Salto Fantasma", kind:"teleport", smoke:"#a89bff", cost:34},
     sp2:{name:"Capa Fantasma", kind:"dash", iframes:true, cost:30},
     sp:{name:"Bola de Energía", kind:"projectile", shape:"energy", pcolor:"#8f7fff", speed:470, r:16, dmg:11, cost:38} },
   { id:"lupita", name:"Lupita", tag:"Princesa Hechicera",
@@ -545,6 +547,7 @@ const ROSTER = [
     th:{name:"Chispa Rastrera", shape:"bolt", pcolor:"#ffe36b", speed:540, yo:42, r:10, dmg:7, cd:0.9},
     mv:{ light:{ startup:0.08, active:0.05, recovery:0.17, dmg:5, reach:[28,84], kb:120, weapon:true },
          heavy:{ startup:0.17, active:0.08, recovery:0.36, dmg:11, reach:[24,108], kb:250, pop:-70, weapon:true } },
+    sp3:{name:"Torbellino Real", kind:"rise", swirl:"#ff6fc0", cost:34},
     sp2:{name:"Escudo de Salmón", kind:"counter", cost:34},
     sp:{name:"Rayo del Báculo", kind:"projectile", shape:"bolt", pcolor:"#ffe36b", speed:560, r:11, dmg:10, cost:40} },
   { id:"bruce", name:"Bruce", tag:"Gato Aventurero",
@@ -555,6 +558,7 @@ const ROSTER = [
          heavy:{ startup:0.19, active:0.08, recovery:0.38, dmg:12, reach:[30,120], hy:-52, h:20, kb:260, pop:-90, weapon:true } },
     art:{ears:"cat", hat:"fedora", cape:"none", body:"normal", scarf:true, rope:true},
     th:{name:"Bumerang", shape:"boomerang", pcolor:"#b98a4a", speed:470, r:14, dmg:8, boomerang:true, cd:1.3},
+    sp3:{name:"Gancho Aventurero", kind:"rise", swirl:"#e0b060", cost:34},
     sp2:{name:"Súper Bumerang", kind:"projectile", shape:"boomerang", pcolor:"#e0b060", speed:520, r:20, dmg:15, boomerang:true, cost:46},
     sp:{name:"Latigazo de Cuerda", kind:"rope", cost:38} },
   { id:"kai", name:"Kai", tag:"Guerrero Ninja",
@@ -565,6 +569,7 @@ const ROSTER = [
          heavy:{ startup:0.11, active:0.07, recovery:0.22, dmg:9, reach:[18,74], kb:210, weapon:true } },
     art:{ears:"cat", hat:"headband", cape:"none", body:"normal", katana:true, scar:true},
     th:{name:"Cuchillo", shape:"knife", pcolor:"#dfe6ef", speed:720, r:9, dmg:6, cd:0.6},
+    sp3:{name:"Tornado de Katanas", kind:"rise", swirl:"#e6ecf5", multi:true, cost:38},
     sp2:{name:"Danza de Katanas", kind:"dash", multi:true, cost:40},
     sp:{name:"Katana Voladora", kind:"projectile", shape:"katana", pcolor:"#e6ecf5", speed:520, r:15, dmg:12, boomerang:true, cost:38} },
   { id:"atlas", name:"Atlas", tag:"Guardián del Laberinto",
@@ -574,6 +579,7 @@ const ROSTER = [
     th:{name:"Peñasco", shape:"runebolt", pcolor:"#3fd6e0", speed:280, vy:-300, g:1000, r:19, dmg:13, cd:1.8},
     mv:{ light:{ startup:0.10, active:0.06, recovery:0.22, dmg:8, reach:[24,82], kb:170 },
          heavy:{ startup:0.24, active:0.09, recovery:0.46, dmg:18, reach:[24,104], kb:340, pop:-110, weapon:true, overhead:true } },
+    sp3:{name:"Terremoto", kind:"projectile", shape:"wave", pcolor:"#3fd6e0", speed:380, r:18, dmg:12, ground:true, low:true, cost:40},
     sp2:{name:"Llave del Laberinto", kind:"grab", cost:46},
     sp:{name:"Rayo del Mazo", kind:"projectile", shape:"runebolt", pcolor:"#3fd6e0", speed:440, r:18, dmg:14, cost:40} },
   { id:"nocturna", name:"Nocturna", tag:"Reina de las Sombras",
@@ -583,6 +589,7 @@ const ROSTER = [
     th:{name:"Aguja de Sombra", shape:"bolt", pcolor:"#b57bf0", speed:400, yo:-52, vy:210, r:10, dmg:8, cd:1.2},
     mv:{ light:{ startup:0.07, active:0.05, recovery:0.16, dmg:6, reach:[26,86], kb:125, weapon:true },
          heavy:{ startup:0.16, active:0.08, recovery:0.32, dmg:11, reach:[24,110], kb:250, pop:-80, weapon:true } },
+    sp3:{name:"Portal de Sombra", kind:"teleport", smoke:"#6a3db0", cost:34},
     sp2:{name:"Paso de Sombra", kind:"dash", iframes:true, short:true, cost:32},
     sp:{name:"Orbe de Sombra", kind:"projectile", shape:"orb", pcolor:"#b57bf0", speed:360, r:18, dmg:12, cost:42} },
   { id:"viper", name:"Viper", tag:"Serpiente Sigilosa",
@@ -592,6 +599,7 @@ const ROSTER = [
     th:{name:"Veneno", shape:"orb", pcolor:"#9be25a", speed:310, vy:-380, g:1000, r:12, dmg:7, cd:1.0},
     mv:{ light:{ startup:0.05, active:0.04, recovery:0.12, dmg:5, reach:[20,66], stun:0.28, kb:100 },
          heavy:{ startup:0.12, active:0.07, recovery:0.24, dmg:10, reach:[20,86], kb:210, weapon:true } },
+    sp3:{name:"Emboscada", kind:"teleport", smoke:"#9be25a", cost:32},
     sp2:{name:"Mordisco Rápido", kind:"dash", low:true, cost:32},
     sp:{name:"Cuchillo Arrojadizo", kind:"projectile", shape:"knife", pcolor:"#dfe6ef", speed:600, r:10, dmg:9, cost:34} },
   { id:"yubari", name:"Mtro. Yubari", tag:"Sensei Sabio",
@@ -601,6 +609,7 @@ const ROSTER = [
     th:{name:"Ohm Menor", shape:"om", pcolor:"#e8c24a", speed:280, r:13, dmg:6, drain:0.3, cd:1.5},
     mv:{ light:{ startup:0.10, active:0.06, recovery:0.20, dmg:7, reach:[30,102], kb:140, weapon:true },
          heavy:{ startup:0.21, active:0.09, recovery:0.40, dmg:14, reach:[26,130], kb:290, pop:-100, weapon:true, overhead:true } },
+    sp3:{name:"Ola de Chi", kind:"projectile", shape:"wave", pcolor:"#e8c24a", speed:340, r:16, dmg:10, ground:true, low:true, cost:38},
     sp2:{name:"Contra del Sensei", kind:"counter", cost:32},
     sp:{name:"Ohm Vital", kind:"projectile", shape:"om", pcolor:"#e8c24a", speed:400, r:16, dmg:11, drain:0.4, cost:40} },
   { id:"ratin", name:"Ratín", tag:"Ratón Ninja",
@@ -610,6 +619,7 @@ const ROSTER = [
     th:{name:"Kunai", shape:"shuriken", pcolor:"#c9ccd6", speed:780, r:10, dmg:4, cd:0.45},
     mv:{ light:{ startup:0.04, active:0.04, recovery:0.10, dmg:4, reach:[14,52], stun:0.24, block:0.16, kb:90 },
          heavy:{ startup:0.09, active:0.06, recovery:0.20, dmg:8, reach:[14,66], kb:190, weapon:true } },
+    sp3:{name:"Patada Remolino", kind:"rise", swirl:"#c9ccd6", cost:30},
     sp2:{name:"Campanilla Cegadora", kind:"dash", iframes:true, short:true, cost:28},
     sp:{name:"Shuriken", kind:"projectile", shape:"shuriken", pcolor:"#c9ccd6", speed:620, r:12, dmg:7, cost:30} },
 ];
@@ -635,8 +645,23 @@ const ATK = {
   mkick:   { startup:0.12, active:0.06, recovery:0.24, dmg:9,  stun:0.38, block:0.26, chip:2, kb:200, pop:0,    reach:[20,76],  hy:-40, h:28 },
   upper:   { startup:0.13, active:0.08, recovery:0.34, dmg:12, stun:0.5,  block:0.3,  chip:2, kb:140, pop:-320, reach:[0,44],   hy:-110, h:100 },
   riposte: { startup:0.05, active:0.10, recovery:0.26, dmg:15, stun:0.6,  block:0.3,  chip:0, kb:300, pop:-120, reach:[10,72], hy:-58, h:44 },
+  teleport:{ startup:0.24, active:0.08, recovery:0.30, dmg:11, stun:0.5,  block:0.3,  chip:2, kb:260, pop:-160, reach:[0,74],  hy:-84, h:76 },
+  rise:    { startup:0.07, active:0.30, recovery:0.22, dmg:12, stun:0.5,  block:0.3,  chip:2, kb:150, pop:-340, reach:[-16,60], hy:-130, h:130 },
 };
-const HITSTOP = { light:0.045, mpunch:0.06, hpunch:0.075, lkick:0.05, mkick:0.065, upper:0.085, clow:0.07, heavy:0.075, dash:0.08, grab:0.09, rope:0.05, riposte:0.09, projectile:0.06 };
+const HITSTOP = { light:0.045, mpunch:0.06, hpunch:0.075, lkick:0.05, mkick:0.065, upper:0.085, clow:0.07, heavy:0.075, dash:0.08, grab:0.09, rope:0.05, riposte:0.09, projectile:0.06, teleport:0.08, rise:0.08 };
+
+/* ---------- especiales con combinación (estilo Mortal Kombat) ----------
+   Las flechas se leen RELATIVAS a hacia dónde mira el luchador: F = adelante, B = atrás, D = abajo.
+   Con combinación el especial es GRATIS; con el atajo (X / C / →+X) cuesta barra.
+   Manteniendo BLOQUEO al apretar el botón, y con media barra, sale MEJORADO (más daño). */
+const MOTIONS = [
+  { slot: 1, seq: ["B", "F"], btn: "P", label: "← → + Golpe" },
+  { slot: 2, seq: ["D", "B"], btn: "K", label: "↓ ← + Patada" },
+  { slot: 3, seq: ["D", "F"], btn: "P", label: "↓ → + Golpe" },
+];
+const MOTION_WIN = 0.5;          // segundos para completar la combinación
+const BOOST_COST = 50;           // barra que gasta un especial mejorado
+function spOf(char, slot) { return slot === 3 ? char.sp3 : slot === 2 ? char.sp2 : char.sp; }
 
 /* ============================================================ FIGHTER */
 function bodyScale(char) {
@@ -670,6 +695,38 @@ class Fighter {
     this.win = false;
     this.ai = { t: 0, mode: "idle", punch:false, kick:false, special:false };
     this.facingLock = 0;
+    this.hist = []; this.lastTok = "N"; this.clock = 0;   // historial de flechas (combinaciones)
+  }
+
+  // registra la dirección actual (relativa a hacia dónde mira) cuando cambia
+  recordDir(input) {
+    const fw = this.facing > 0 ? input.right : input.left, bk = this.facing > 0 ? input.left : input.right;
+    const tok = (input.down ? "D" : input.up ? "U" : "") + (fw ? "F" : bk ? "B" : "") || "N";
+    if (tok !== this.lastTok) {
+      this.lastTok = tok;
+      this.hist.push({ tok, t: this.clock });
+      if (this.hist.length > 12) this.hist.shift();
+    }
+  }
+  // ¿se hizo esta secuencia de flechas hace poco? (permite diagonales y neutros entre medio)
+  matchMotion(seq) {
+    let idx = seq.length - 1;
+    for (let i = this.hist.length - 1; i >= 0; i--) {
+      const e = this.hist[i];
+      if (this.clock - e.t > MOTION_WIN) break;
+      if (e.tok.includes(seq[idx]) && --idx < 0) return true;
+    }
+    return false;
+  }
+  // si el botón apretado completa una combinación, devuelve el especial (1, 2 o 3)
+  motionSlot(input) {
+    const P = input.punch || input.punch2 || input.punch3, K = input.kick || input.kick2 || input.kick3;
+    if (!P && !K) return 0;
+    for (const m of MOTIONS) {
+      if (!spOf(this.char, m.slot)) continue;
+      if ((m.btn === "P" ? P : K) && this.matchMotion(m.seq)) return m.slot;
+    }
+    return 0;
   }
   get scale() { return bodyScale(this.char); }
   get sp() { return (this.atk && this.atk.sp) || this.char.sp; }   // especial en curso (o el principal)
@@ -692,7 +749,7 @@ class Fighter {
     if (k === "projectile" || k === "counter") return null;
     if (a.t < a.def.startup || a.t > a.def.startup + a.def.active) return null;
     if (a.hasHit && !a.def.rope && this.sp.multi !== true) return null;
-    if (a.type === "dash" && this.sp.multi && a.hitCount >= 2) return null;
+    if ((a.type === "dash" || a.type === "rise") && this.sp.multi && a.hitCount >= 2) return null;
     const d = a.def, f = this.facing, s = this.scale;
     let x0 = this.x + f * d.reach[0] * s;
     let x1 = this.x + f * d.reach[1] * s;
@@ -762,13 +819,39 @@ class Fighter {
     sfx.shout(this.char.id, 0.6);
   }
 
-  startSpecial(alt) {
-    const sp = alt ? this.char.sp2 : this.char.sp;
-    this.meter -= sp.cost;
-    this.spCooldown = 0.6;
+  // slot: 1/2/3 (true = 2, por compatibilidad). opt.free = salió por combinación (no gasta barra)
+  // opt.boost = versión mejorada (gasta BOOST_COST de barra)
+  canSpecial(slot, opt = {}) {
+    const sp = spOf(this.char, slot);
+    if (!sp || this.spCooldown > 0) return false;
+    if (opt.boost) return this.meter >= BOOST_COST;
+    if (opt.free) {                      // gratis, pero un solo proyectil especial propio en pantalla
+      return !(sp.kind === "projectile" && projectiles.some((p) => p.owner === this && !p.free));
+    }
+    return this.meter >= sp.cost;
+  }
+  startSpecial(slot, opt = {}) {
+    if (slot === true) slot = 2; else if (!slot) slot = 1;
+    let sp = spOf(this.char, slot);
+    if (opt.boost) {
+      this.meter -= BOOST_COST;
+      sp = Object.assign({}, sp, { dmg: Math.round((sp.dmg || 10) * 1.5), r: (sp.r || 14) * 1.3, boosted: true });
+    } else if (!opt.free) this.meter -= sp.cost;
+    this.crouching = false;
+    this.hist.length = 0;
+    this.spCooldown = opt.free ? 0.9 : 0.6;
     this.state = "special";
     this.st = 0;
-    if (sp.kind === "dash") {
+    game.callout = { text: sp.name.toUpperCase() + (opt.boost ? " +" : ""), who: this, t: 1.1, col: sp.swirl || sp.smoke || sp.pcolor || this.char.col.trim, boost: !!opt.boost };
+    if (opt.boost) { game.shake = Math.max(game.shake, 6); spawnRing(this.x, this.y - 60 * this.scale, "#ffffff", 30); }
+    if (sp.kind === "teleport") {
+      this.atk = { type: "teleport", def: ATK.teleport, t: 0, hasHit: false, hitCount: 0, moved: false };
+      this.invuln = ATK.teleport.startup;
+      sfx.cast("orb");
+    } else if (sp.kind === "rise") {
+      this.atk = { type: "rise", def: ATK.rise, t: 0, hasHit: false, hitCount: 0, nextHit: 0, launched: false };
+      sfx.swing();
+    } else if (sp.kind === "dash") {
       this.atk = { type: "dash", def: ATK.dash, t: 0, hasHit: false, hitCount: 0, nextHit: 0, lowFlag: !!sp.low };
       if (sp.iframes) this.invuln = sp.short ? 0.22 : 0.34;
       sfx.swing();
@@ -785,7 +868,10 @@ class Fighter {
       this.atk = { type: "counter", def: { startup: 0, active: 0.30, recovery: 0.30 }, t: 0 };
       this.countering = true;
     }
-    if (this.atk) this.atk.sp = sp;
+    if (this.atk) {
+      this.atk.sp = sp;
+      if (opt.boost && this.atk.def.dmg) this.atk.def = Object.assign({}, this.atk.def, { dmg: Math.round(this.atk.def.dmg * 1.5) });
+    }
     sfx.shout(this.char.id, 1, true);
   }
 
@@ -804,7 +890,7 @@ class Fighter {
     if (pop && this.grounded) { this.vy = pop; this.grounded = false; }
     else if (!this.grounded && pop) this.vy = Math.min(this.vy, pop * 0.6);
     this.flash = 0.12;
-    if (kind === "heavy" || kind === "hpunch" || kind === "mkick" || kind === "upper" || kind === "clow" || kind === "dash" || kind === "grab" || kind === "riposte") sfx.heavy();
+    if (kind === "heavy" || kind === "hpunch" || kind === "mkick" || kind === "upper" || kind === "clow" || kind === "dash" || kind === "grab" || kind === "riposte" || kind === "teleport" || kind === "rise") sfx.heavy();
     sfx.hit();
   }
 
@@ -823,6 +909,8 @@ class Fighter {
 
   update(dt, opp, input) {
     this.st += dt;
+    this.clock += dt;
+    this.recordDir(input);
     this.flash = Math.max(0, this.flash - dt);
     this.invuln = Math.max(0, this.invuln - dt);
     this.spCooldown = Math.max(0, this.spCooldown - dt);
@@ -883,6 +971,29 @@ class Fighter {
       } else if (a.type === "counter") {
         this.countering = a.t < a.def.active;
         this.vx = 0;
+      } else if (a.type === "teleport") {          // se esfuma y reaparece del otro lado del rival
+        this.vx = 0;
+        if (!a.moved && a.t >= a.def.startup * 0.55) {
+          a.moved = true;
+          const col = this.sp.smoke || this.char.col.accent;
+          spawnSmoke(this.x, this.y - 50 * this.scale, col, 14);
+          const side = opp.x >= this.x ? 1 : -1, off = 62 * this.scale;
+          let nx = opp.x + side * off;
+          if (nx < MINX || nx > MAXX) nx = opp.x - side * off;
+          this.x = clamp(nx, MINX, MAXX);
+          this.facing = opp.x >= this.x ? 1 : -1;
+          spawnSmoke(this.x, this.y - 50 * this.scale, col, 14);
+          sfx.cast("orb");
+        }
+      } else if (a.type === "rise") {              // remolino que sube (anti-aéreo)
+        if (!a.launched && a.t >= a.def.startup) {
+          a.launched = true;
+          this.vy = -640 * this.char.stats.jump; this.grounded = false;
+          this.vx = this.facing * 110;
+          this.invuln = Math.max(this.invuln, 0.12);
+          spawnDust(this.x, GROUND, 8);
+        }
+        if (a.launched && Math.random() < 0.7) spawnGlow(this.x + (Math.random() - .5) * 50, this.y - Math.random() * 110 * this.scale, this.sp.swirl || "#fff", 8);
       } else {
         this.vx *= Math.pow(0.01, dt);
       }
@@ -938,8 +1049,17 @@ class Fighter {
       const btn = input.punch ? "light" : input.punch2 ? "mpunch" : input.punch3 ? "hpunch"
         : input.kick ? "lkick" : input.kick2 ? "mkick" : input.kick3 ? "heavy" : null;
       const isKick = btn === "lkick" || btn === "mkick" || btn === "heavy";
-      if (input.throw && this.canThrow()) this.startThrow();
-      else if (input.special2 && this.char.sp2 && this.meter >= this.char.sp2.cost && this.spCooldown <= 0) this.startSpecial(true);
+      const mslot = btn ? this.motionSlot(input) : 0;
+      const boost = !!input.block && this.meter >= BOOST_COST;
+      const fwd = this.facing > 0 ? input.right : input.left;
+      if (mslot && this.canSpecial(mslot, { free: !boost, boost })) this.startSpecial(mslot, { free: !boost, boost });
+      else if (input.aiSlot && this.canSpecial(input.aiSlot, { free: !input.aiBoost, boost: !!input.aiBoost }))   // IA: "hace" la combinación
+        this.startSpecial(input.aiSlot, { free: !input.aiBoost, boost: !!input.aiBoost });
+      else if (input.throw && this.canThrow()) this.startThrow();
+      else if (input.special2 && this.canSpecial(2)) this.startSpecial(2);
+      else if (input.special && fwd && this.char.sp3 && !this.crouching) {      // → + Especial = tercer especial
+        if (this.canSpecial(3)) this.startSpecial(3);
+      }
       else if (btn && this.crouching) {
         if (isKick) this.startAttack("clow", { crouch: true });          // ↓ + patada = barrido (golpe bajo)
         else if (btn === "light" && this.canThrow()) this.startThrow();   // ↓ + golpe suave = arrojadizo
@@ -948,9 +1068,8 @@ class Fighter {
       }
       else if (btn) this.startAttack(btn);
       else if (input.special) {
-        const alt = !!(this.crouching && this.char.sp2);                  // ↓ + Especial = segundo especial
-        const sp = alt ? this.char.sp2 : this.char.sp;
-        if (this.meter >= sp.cost && this.spCooldown <= 0) this.startSpecial(alt);
+        const slot = this.crouching && this.char.sp2 ? 2 : 1;             // ↓ + Especial = segundo especial
+        if (this.canSpecial(slot)) this.startSpecial(slot);
       }
     } else {
       // air
@@ -982,7 +1101,7 @@ class Fighter {
 let projectiles = [], particles = [];
 function spawnProjectile(f, spec) {
   const s = spec || f.sp;
-  const x = f.x + f.facing * (40 + 20 * f.scale), y = f.y - 68 * f.scale + (s.yo || 0);   // sale por delante del cuerpo
+  const x = f.x + f.facing * (40 + 20 * f.scale), y = s.ground ? GROUND - (s.r || 15) : f.y - 68 * f.scale + (s.yo || 0);   // sale por delante del cuerpo
   const col = s.pcolor || "#ffd24a";
   projectiles.push({
     x, y,
@@ -992,7 +1111,7 @@ function spawnProjectile(f, spec) {
     shape: s.shape || (s.salmon ? "salmon" : s.crescent ? "orb" : "orb"),
     drain: s.drain || 0,
     boomerang: !!s.boomerang, bt: 0,
-    vy: s.vy || 0, g: s.g || 0, free: !!spec,
+    vy: s.vy || 0, g: s.g || 0, free: !!spec, low: !!s.low, boosted: !!s.boosted, trailT: 0,
     dmg: Math.round((s.dmg || 9) * f.char.stats.pow), stun: 0.5,
   });
   spawnSpark(x, y, col, 14);
@@ -1009,6 +1128,19 @@ function spawnSpark(x, y, color, n = 10) {
     particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .28, max: .28, kind: "spark", color });
   }
 }
+function spawnSmoke(x, y, color, n = 10) {          // humo del teletransporte
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 20 + Math.random() * 90;
+    particles.push({ x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5 - 30,
+      life: .55, max: .55, kind: "smoke", color, r: 12 + Math.random() * 16 });
+  }
+}
+function spawnGlow(x, y, color, r = 8, life = .35, vx = 0, vy = 0) {   // brillo aditivo (estelas, auras)
+  particles.push({ x, y, vx, vy, life, max: life, kind: "glow", color, r });
+}
+function spawnRing(x, y, color, r0 = 6) {
+  particles.push({ x, y, r0, life: 0.3, max: 0.3, kind: "ring", color });
+}
 function spawnBlockSpark(x, y) {
   for (let i = 0; i < 6; i++) {
     const a = -Math.PI / 2 + (Math.random() - .5) * 1.6, sp = 100 + Math.random() * 120;
@@ -1020,6 +1152,7 @@ function updateParticles(dt) {
     p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.kind === "dust") p.vy += 120 * dt;
     if (p.kind === "spark") p.vy += 260 * dt;
+    if (p.kind === "smoke" || p.kind === "glow") { p.vx *= Math.pow(0.15, dt); p.vy *= Math.pow(0.15, dt); }
   }
   particles = particles.filter((p) => p.life > 0);
 }
@@ -1134,7 +1267,7 @@ function beginRound() {
   game.timer = ROUND_TIME;
   game.roundState = "intro";
   game.announce = "ROUND " + game.round; game.annTimer = 1.1;
-  game.finish = null; game.redFlash = 0;
+  game.finish = null; game.redFlash = 0; game.callout = null;
   ann.say(game.wins[0] >= WINS_NEEDED - 1 && game.wins[1] >= WINS_NEEDED - 1 ? "Final round" : "Round " + game.round);
   game.scene = "fight";
   projectiles = []; particles = [];
@@ -1183,7 +1316,7 @@ function tryHit(attacker, victim) {
   if (!overlap(hb, vb)) return;
 
   const d = hb.def;
-  const multi = attacker.atk && attacker.sp.multi && attacker.atk.type === "dash";
+  const multi = attacker.atk && attacker.sp.multi && (attacker.atk.type === "dash" || attacker.atk.type === "rise");
   if (multi) {
     if (attacker.atk.nextHit > 0) return;
     attacker.atk.hitCount++;
@@ -1273,7 +1406,8 @@ function aiInput(f, opp) {
     else if (gap > 150) a.mode = r < 0.30 ? "approach" : r < 0.5 ? "jumpin" : r < 0.7 ? "special" : "poke";
     else a.mode = r < 0.34 ? "attack" : r < 0.5 ? "block" : r < 0.66 ? "special" : r < 0.82 ? "attack" : "retreat";
     if (gap > 140 && gap < 420 && f.canThrow() && Math.random() < 0.4) a.mode = "throw";
-    a.alt = !!f.char.sp2 && Math.random() < 0.4;
+    { const r3 = Math.random(); a.slot = r3 < 0.45 ? 1 : r3 < 0.75 && f.char.sp2 ? 2 : f.char.sp3 ? 3 : 1; }
+    a.boost = f.meter >= BOOST_COST && Math.random() < 0.35;
     a.rd = Math.random() < 0.65;                     // ¿lee si el golpe es bajo?
     for (const k of ["punch", "punch2", "punch3", "kick", "kick2", "kick3", "special"]) a[k] = false;
   }
@@ -1327,20 +1461,24 @@ function aiInput(f, opp) {
       } else inp[toward] = true;
       break;
     case "special": {
-      const alt = !!(a.alt && f.char.sp2), sp = alt ? f.char.sp2 : f.char.sp;
-      if (f.meter >= sp.cost && f.spCooldown <= 0 && f.grounded) {
+      const sp = spOf(f.char, a.slot) || f.char.sp, slot = spOf(f.char, a.slot) ? a.slot : 1;
+      if (f.canSpecial(slot, { free: true }) && f.grounded) {
         const kind = sp.kind;
         const ok = kind === "projectile" ? gap > 140
           : kind === "grab" ? gap < 90
           : kind === "counter" ? gap < 130
+          : kind === "rise" ? gap < 110 || !opp.grounded
+          : kind === "teleport" ? gap > 120
           : gap < 240;
-        if (ok) { inp.special = !a.special; a.special = true; inp.down = alt; }
-        else inp[toward] = true;
+        if (ok && !a.special) { inp.aiSlot = slot; inp.aiBoost = a.boost; a.special = true; }
+        else if (!ok) inp[kind === "teleport" ? away : toward] = true;
       } else inp[toward] = true;
       break;
     }
     default: break;
   }
+  // anti-aéreo: si el rival salta encima y tiene remolino, lo usa
+  if (!opp.grounded && gap < 130 && f.grounded && f.char.sp3 && f.char.sp3.kind === "rise" && Math.random() < 0.06) inp.aiSlot = 3;
   // don't walk off stage / keep facing sane
   if (f.x <= MINX + 8) inp.left = false;
   if (f.x >= MAXX - 8) inp.right = false;
@@ -1446,6 +1584,13 @@ function update(dt) {
         }
       }
       p.x += p.vx * sdt; p.life -= sdt; p.spin += sdt * 20;
+      p.trailT -= sdt;
+      if (p.trailT <= 0) {                        // estela de brillo que queda atrás
+        p.trailT = 0.016;
+        spawnGlow(p.x - Math.sign(p.vx) * p.r * 0.6, p.y + (Math.random() - .5) * p.r * 0.6, p.color, p.r * (p.boosted ? 2.2 : 1.6), 0.28,
+          -p.vx * 0.05, (Math.random() - .5) * 30);
+        if (p.shape === "wave" && Math.random() < 0.5) spawnDust(p.x, GROUND, 2);
+      }
       if (p.vy || p.g) {
         p.vy += p.g * sdt; p.y += p.vy * sdt;
         if (p.y > GROUND - 6) { p.life = 0; spawnDust(p.x, GROUND, 4); spawnSpark(p.x, GROUND - 6, p.color, 6); }
@@ -1454,7 +1599,7 @@ function update(dt) {
       if (target.invuln <= 0 && !target.ko) {
         const tb = target.hurtbox();
         if (p.x > tb.x && p.x < tb.x + tb.w && p.y > tb.y && p.y < tb.y + tb.h) {
-          let canBlock = target.blocking && target.grounded;
+          let canBlock = target.blocking && target.grounded && (!p.low || target.crouching);   // la onda por el piso se bloquea agachado
           if (canBlock) { target.blockHit(2, 0.26, 120, p.x); spawnBlockSpark(p.x, p.y); }
           else {
             target.hurt(p.dmg, p.stun, 220, -40, p.x, "projectile");
@@ -1716,7 +1861,12 @@ function render() {
   drawShadow(f1); drawShadow(f2);
   drawFighter(f1); drawFighter(f2);
   for (const pr of projectiles) drawProjectile(pr);
+  for (const p of particles) if (p.kind === "smoke") drawParticle(p);
+  ctx.globalCompositeOperation = "lighter";                // brillos aditivos
+  for (const p of particles) if (p.kind === "glow") drawParticle(p);
+  ctx.globalCompositeOperation = "source-over";
   for (const p of particles) if (p.kind === "spark" || p.kind === "ring") drawParticle(p);
+  drawCallout();
 
   ctx.restore();
 
@@ -1744,6 +1894,19 @@ function drawParticle(p) {
     ctx.fillStyle = "#fff"; ctx.globalAlpha = a * 0.5;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r0 * a + 2, 0, 7); ctx.fill();
     ctx.globalAlpha = 1;
+  } else if (p.kind === "smoke") {
+    ctx.globalAlpha = a * 0.55; ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.6 - a * 0.6), 0, 7); ctx.fill();
+    ctx.globalAlpha = a * 0.35; ctx.fillStyle = "#0a0712";
+    ctx.beginPath(); ctx.arc(p.x + 3, p.y + 3, p.r * (1.1 - a * 0.4), 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (p.kind === "glow") {
+    const rr = p.r * (0.5 + a * 0.6);
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+    g.addColorStop(0, p.color); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = a * 0.8; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
   } else if (p.kind === "dust") {
     ctx.fillStyle = `rgba(200,205,225,${a * .5})`;
     ctx.beginPath(); ctx.arc(p.x, p.y, 3 * a + 1, 0, 7); ctx.fill();
@@ -1767,9 +1930,35 @@ function drawProjectile(p) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(dir, 1);
+  if (p.boosted) ctx.scale(1.3, 1.3);
+  {                                             // halo aditivo detrás de todo proyectil
+    const pul = 1 + 0.15 * Math.sin(p.spin * 3);
+    const hr = p.r * 3.2 * pul;
+    const hg = ctx.createRadialGradient(0, 0, 0, 0, 0, hr);
+    hg.addColorStop(0, p.color); hg.addColorStop(0.35, p.color + "88"); hg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.55;
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, hr, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  }
   ctx.shadowColor = p.color; ctx.shadowBlur = 16;
 
-  if (p.shape === "bolt") {                     // rayo de Lupita: zigzag eléctrico
+  if (p.shape === "wave") {                     // onda que corre por el piso (Terremoto / Ola de Chi)
+    const hgt = p.r * 2.6;
+    for (let i = 0; i < 3; i++) {
+      const ph = p.spin * 2 + i * 1.3, wob = Math.sin(ph) * 4;
+      ctx.globalAlpha = 0.9 - i * 0.25;
+      ctx.strokeStyle = i === 0 ? "#fff" : p.color; ctx.lineWidth = 6 - i * 1.5; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-26 - i * 14, p.r);
+      ctx.quadraticCurveTo(-4 - i * 10, -hgt - wob + i * 8, 12 - i * 8, p.r);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.fillStyle = "#6a5a4a";
+    for (let i = 0; i < 4; i++) {                // piedritas que salta
+      const rx = -18 + i * 9, ry = p.r - Math.abs(Math.sin(p.spin * 3 + i * 1.7)) * hgt * 0.7;
+      ctx.beginPath(); ctx.arc(rx, ry, 2.5 + (i % 2), 0, 7); ctx.fill();
+    }
+  } else if (p.shape === "bolt") {                     // rayo de Lupita: zigzag eléctrico
     const flick = 0.7 + 0.3 * Math.sin(p.spin * 6);
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.lineCap = "round";
     ctx.globalAlpha = flick;
@@ -1958,6 +2147,11 @@ function tintCanvas(im, color) {
   x.globalCompositeOperation = "source-in";
   x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
   return c;
+}
+const SPRITE_TINT = {};
+function tintedSprite(id, im, color) {             // silueta del sprite pintada de un color (cacheada)
+  const key = id + color;
+  return SPRITE_TINT[key] || (SPRITE_TINT[key] = tintCanvas(im, color));
 }
 const SPRITE_H = 118; // altura del sprite en unidades locales (antes de f.scale)
 
@@ -2204,7 +2398,7 @@ function drawSpriteFighter(f) {
   if (f.ko) { const lie = clamp(f.st * 3, 0, 1); ctx.rotate(-f.facing * lie * Math.PI / 2.2); ctx.translate(0, -6 * s); }
   ctx.scale(f.facing * s, s);
 
-  let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1;
+  let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, sprAlpha = 1;
   const breathe = Math.sin(t * 5.1);
 
   if (st === "idle" || st === "block" || st === "crouch") {
@@ -2255,6 +2449,18 @@ function drawSpriteFighter(f) {
     const drive = -anticip * 0.55 + strike;                           // atrás y luego adelante
     const over = settle > 0 && settle < 0.4 ? -(0.4 - settle) * 0.45 : 0;   // rebote al volver
     if (kd === "dash") { dx = 10 + strike * 6; rot = -0.14; sx = 1.05 + strike * 0.06; }
+    else if (kd === "teleport") {                                      // se desvanece y reaparece
+      const half = su * 0.55;
+      sprAlpha = a.t < half ? 1 - a.t / half : a.t < su ? (a.t - half) / (su - half) : 1;
+      sx = 0.7 + 0.3 * sprAlpha; sy = 1 + (1 - sprAlpha) * 0.12;
+      if (a.t >= su) { dx = strike * 16; rot = -strike * 0.08; }
+    }
+    else if (kd === "rise") {                                          // remolino ascendente
+      const spinP = a.t >= su && a.t < su + ac ? (a.t - su) / ac : 0;
+      sx = spinP ? Math.cos(spinP * Math.PI * 6) * 0.9 : 1 - anticip * 0.1;   // gira (el sprite "da vueltas")
+      if (spinP && Math.abs(sx) < 0.25) sx = sx < 0 ? -0.25 : 0.25;
+      sy = 1 + (spinP ? 0.1 : -anticip * 0.15); rot = spinP ? -0.1 : 0;
+    }
     else if (kd === "projectile") {
       dx = drive * 13; rot = -drive * 0.07;
       sx = 1 + Math.max(0, drive) * 0.09; sy = 1 - Math.max(0, drive) * 0.05;
@@ -2303,7 +2509,19 @@ function drawSpriteFighter(f) {
   const pv = flipAng ? SPRITE_H * 0.45 : 0;               // gira alrededor del centro del cuerpo
   ctx.translate(dx, dy - pv); ctx.rotate(rot + flipAng); ctx.translate(0, pv); ctx.scale(sx, sy);
   ctx.save(); ctx.scale(flipImg, 1);              // espeja sólo el dibujo si mira al revés
+  if (st === "special" && f.atk) {                  // aura del poder: silueta brillante detrás del cuerpo
+    const ac = (f.sp && (f.sp.swirl || f.sp.smoke || f.sp.pcolor)) || f.char.col.trim || "#ffffff";
+    const glow = tintedSprite(f.char.id, im, ac);
+    const pulse = 0.55 + 0.25 * Math.sin(performance.now() / 60);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = pulse * sprAlpha * (f.sp && f.sp.boosted ? 1 : 0.75);
+    if ("filter" in ctx) ctx.filter = "blur(5px)";
+    ctx.drawImage(glow, -w * 0.54, -h * 1.05, w * 1.08, h * 1.07);
+    ctx.restore();
+  }
+  ctx.globalAlpha = sprAlpha;
   ctx.drawImage(im, -w / 2, -h, w, h);
+  ctx.globalAlpha = 1;
   if (f.flash > 0) {
     ctx.globalAlpha = Math.min(1, f.flash * 4);
     ctx.drawImage(SPRITES_W[f.char.id], -w / 2, -h, w, h);
@@ -2349,6 +2567,15 @@ function drawFighterFx(f) {
         ctx.beginPath(); ctx.moveTo(-i * 14 * s, -74 * s); ctx.lineTo(-i * 14 * s - 16, -14 * s); ctx.stroke();
       }
       ctx.globalAlpha = 1;
+    } else if (a.type === "rise" && a.launched && a.t < a.def.startup + a.def.active) {   // torbellino
+      const col = f.sp.swirl || "#ffffff", tt = performance.now() / 1000;
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 4; i++) {
+        const yy = -(20 + i * 30) * s, rx = (34 - i * 3) * s, ph = tt * 18 + i * 1.4;
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.55 - i * 0.08; ctx.lineWidth = 5 - i;
+        ctx.beginPath(); ctx.ellipse(0, yy, rx, 9 * s, 0, ph, ph + 3.6); ctx.stroke();
+      }
+      ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
     } else if (a.type === "rope") {
       const prog = clamp((a.t - a.def.startup) / a.def.active, 0, 1);
       ctx.strokeStyle = "#b98a4a"; ctx.lineWidth = 4;
@@ -2770,6 +2997,34 @@ function drawHealth(f, x, y, right) {
 }
 
 /* ---------- overlays ---------- */
+function drawCallout() {                          // nombre del especial que se acaba de hacer
+  const c = game.callout;
+  if (!c || c.t <= 0) return;
+  c.t -= 1 / 60;
+  const a = clamp(c.t / 0.3, 0, 1), rise = (1.1 - c.t) * 22;
+  ctx.save(); ctx.textAlign = "center";
+  ctx.font = `bold ${c.boost ? 22 : 18}px monospace`;
+  const x = clamp(c.who.x, 120, W - 120), y = c.who.y - 128 * c.who.scale - rise;
+  ctx.globalAlpha = a; ctx.lineWidth = 5; ctx.strokeStyle = "#000";
+  ctx.strokeText(c.text, x, y);
+  ctx.fillStyle = c.col; ctx.shadowColor = c.col; ctx.shadowBlur = 12;
+  ctx.fillText(c.text, x, y);
+  ctx.restore();
+}
+function drawMoveList(f, x, align) {             // lista de movimientos (en la pausa)
+  const c = f.char, lines = [[c.name.toUpperCase(), "#ffd24a"]];
+  for (const m of MOTIONS) {
+    const sp = spOf(c, m.slot);
+    const lab = f.facing < 0 ? m.label.replace(/[←→]/g, (ch) => ch === "←" ? "→" : "←") : m.label;   // flechas según hacia dónde mira
+    if (sp) lines.push([sp.name, "#eef2ff"], ["  " + lab, "#8fd8ff"]);
+  }
+  if (c.th) lines.push([c.th.name, "#eef2ff"], ["  ↓ + Golpe suave", "#8fd8ff"]);
+  lines.push(["Uppercut", "#eef2ff"], ["  ↓ + Golpe fuerte", "#8fd8ff"]);
+  lines.push(["Mejorado: + BLOQUEO (½ barra)", "#ff9a6a"]);
+  ctx.textAlign = align; ctx.font = "12px monospace";
+  lines.forEach(([t, col], i) => { ctx.fillStyle = col; ctx.fillText(t, x, 120 + i * 17); });
+  ctx.textAlign = "left";
+}
 function drawAnnounce(text) {
   ctx.save();
   ctx.textAlign = "center";
@@ -2802,6 +3057,7 @@ function drawPause() {
   ctx.fillStyle = "#000b"; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = "center"; ctx.fillStyle = "#eef2ff"; ctx.font = "bold 40px monospace";
   ctx.fillText("PAUSA", W / 2, PAUSE_Y0 - 70);
+  if (game.f1 && game.f2) { drawMoveList(game.f1, 22, "left"); drawMoveList(game.f2, W - 22, "right"); }
   ctx.font = "bold 22px monospace";
   for (let i = 0; i < PAUSE_ITEMS.length; i++) {
     const sel = game.pauseSel === i;
@@ -3046,6 +3302,8 @@ function puppet(char, facing, t) {
 })();
 
 /* ============================================================ GO */
+// gancho de pruebas: sólo existe si la URL termina en #debug
+if (/debug/.test(location.hash)) window.__dbg = { game, beginRound, ZEROIN, update, render, get projectiles() { return projectiles; } };
 requestAnimationFrame(frame);
 })();
 </script>
