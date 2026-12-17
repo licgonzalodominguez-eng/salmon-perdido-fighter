@@ -773,7 +773,7 @@ function tapScreen(p) {
     else { game.stageCursor = i; sfx.ui(); }
     return true;
   }
-  if (sc === "versus" || sc === "roundend" || sc === "matchend") { pressed["Enter"] = true; return true; }
+  if (/^(versus|roundend|matchend|storyintro|ladder|continue|storyend)$/.test(sc)) { pressed["Enter"] = true; return true; }
   return false;
 }
 
@@ -1543,13 +1543,13 @@ const PAUSE_Y0 = 250, PAUSE_ROW = 46;
 function goTitle() {
   music.stop(); music.menu(); music.setDuck(false);
   try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch (e) {}
-  game.paused = false; game.scene = "title"; game.sceneT = 0;
+  game.paused = false; game.scene = "title"; game.sceneT = 0; game.story = null;
 }
 function pauseAction(i) {
   sfx.round();
   if (i === 0) { game.paused = false; music.setDuck(false); }
   else if (i === 1) { game.paused = false; music.setDuck(false); game.round = 1; game.wins = [0, 0]; beginRound(); }
-  else if (i === 2) { music.stop(); music.setDuck(false); game.paused = false; game.scene = "select"; resetSelect(); }
+  else if (i === 2) { music.stop(); music.setDuck(false); game.paused = false; game.story = null; game.scene = "select"; resetSelect(); }
   else goTitle();
 }
 function endRound(winner) {
@@ -2073,13 +2073,14 @@ function aiInput(f, opp) {
 
   // react to projectiles
   const incoming = projectiles.find((p) => p.owner !== f && Math.sign(p.vx) === Math.sign(f.x - p.x) && Math.abs(p.x - f.x) < 300);
-  if (incoming && Math.abs(incoming.x - f.x) < 150 && Math.random() < 0.5) {
+  const skill = f === game.f2 ? aiSkill() : 1;
+  if (incoming && Math.abs(incoming.x - f.x) < 150 && Math.random() < 0.15 + 0.35 * skill) {
     const r = Math.random();
     a.mode = r < 0.5 ? "duck" : r < 0.8 ? "jump" : "block"; a.t = 0.35;
   }
 
   if (a.t <= 0) {
-    a.t = 0.16 + Math.random() * 0.3;
+    a.t = (0.16 + Math.random() * 0.3) * (1 + (1 - skill) * 1.3);   // más fácil = piensa más lento
     const r = Math.random();
     if (gap > 300) a.mode = r < 0.25 && f.char.sp.kind === "projectile" && f.meter >= f.char.sp.cost ? "special"
       : r < 0.75 ? "approach" : "dash";
@@ -2090,6 +2091,7 @@ function aiInput(f, opp) {
     a.boost = f.meter >= BOOST_COST && Math.random() < 0.35;
     a.rd = Math.random() < 0.65;                     // ¿lee si el golpe es bajo?
     for (const k of ["punch", "punch2", "punch3", "kick", "kick2", "kick3", "special"]) a[k] = false;
+    if (Math.random() < (1 - skill) * 0.45) a.mode = "wait";       // más fácil = a veces se queda mirando
   }
 
   const toward = opp.x > f.x ? "right" : "left";
@@ -2172,6 +2174,7 @@ function update(dt) {
   if (game.scene === "controls") return updateControls();
   if (game.scene === "select") return updateSelect();
   if (game.scene === "stageselect") return updateStageSelect();
+  if (/^(storyintro|ladder|continue|storyend)$/.test(game.scene)) return updateStory();
   if (game.scene === "versus") {
     if (pressed["Escape"]) { goTitle(); return; }
     const c1 = byId(game.pick1), c2 = byId(game.pick2);
@@ -2199,7 +2202,10 @@ function update(dt) {
   }
   if (game.scene === "matchend") {
     if (pressed["Escape"]) { goTitle(); return; }
-    if (game.sceneT > 0.6 && anyConfirm()) { game.scene = "select"; resetSelect(); }
+    if (game.sceneT > 0.6 && anyConfirm()) {
+      if (game.story) storyAfterMatch();
+      else { game.scene = "select"; resetSelect(); }
+    }
     return;
   }
 
@@ -2405,8 +2411,8 @@ function resolveKO(winner, byTime) {
 /* ---- title ---- */
 // en teléfono se oculta "2 JUGADORES" (no hay controles para el 2º)
 const MENU = IS_TOUCH
-  ? [{ label: "1 JUGADOR  (vs CPU)", act: 1 }]
-  : [{ label: "1 JUGADOR  (vs CPU)", act: 1 }, { label: "2 JUGADORES", act: 2 }, { label: "CONTROLES", act: "controls" }];
+  ? [{ label: "MODO HISTORIA", act: "story" }, { label: "PELEA LIBRE  (vs CPU)", act: 1 }]
+  : [{ label: "MODO HISTORIA", act: "story" }, { label: "PELEA LIBRE  (vs CPU)", act: 1 }, { label: "2 JUGADORES", act: 2 }, { label: "CONTROLES", act: "controls" }];
 function updateTitle() {
   music.menu();
   const n = MENU.length;
@@ -2416,7 +2422,9 @@ function updateTitle() {
     sfx.round();
     const act = MENU[game.menuSel].act;
     if (act === "controls") { game.scene = "controls"; game.ctrlCursor = 0; game.ctrlCapturing = false; return; }
-    game.mode = act;
+    game.storySel = act === "story";
+    game.story = null;
+    game.mode = act === "story" ? 1 : act;
     resetSelect();
     game.scene = "select";
   }
@@ -2480,7 +2488,8 @@ function updateSelect() {
       sfx.round();
       if (game.mode === 1) {
         ann.say("", ["n_" + ROSTER[game.cur1].id]);
-        if (game.selPick === 0) { game.pick1 = ROSTER[game.cur1].id; game.selPick = 1; game.cur1 = (game.cur1 + 1) % 9; }
+        if (game.selPick === 0 && game.storySel) { storyStart(ROSTER[game.cur1].id); return; }
+        if (game.selPick === 0) { game.pick1 = ROSTER[game.cur1].id; game.selPick = 1; game.cur1 = (game.cur1 + 1) % ROSTER.length; }
         else { game.pick2 = ROSTER[game.cur1].id; toStageSelect(); }
       } else {
         game.pick1 = ROSTER[game.cur1].id; game.lock1 = true; ann.say("", ["n_" + game.pick1]);
@@ -2520,6 +2529,10 @@ function render() {
   if (game.scene === "controls") return drawControls();
   if (game.scene === "select") return drawSelect();
   if (game.scene === "stageselect") return drawStageSelect();
+  if (game.scene === "storyintro") return drawStoryIntro();
+  if (game.scene === "ladder") return drawLadder();
+  if (game.scene === "continue") return drawContinue();
+  if (game.scene === "storyend") return drawStoryEnd();
 
   // shake
   ctx.save();
@@ -2572,6 +2585,7 @@ function render() {
   }
   if (game.scene === "roundend") drawRoundEnd();
   if (game.scene === "matchend") drawMatchEnd();
+
   if (game.paused) drawPause();
 }
 
@@ -3080,6 +3094,226 @@ const TAUNT = {
   yubari:    "La paciencia también sabe golpear.",
   ratin:     "Chiquito, sí. Fácil, no.",
 };
+
+/* ============================================================ MODO HISTORIA */
+const STORY_PROLOGUE = [
+  "El Salmón Perdido, el pez dorado que mantiene en equilibrio a los nueve reinos, desapareció una noche sin luna.",
+  "Desde entonces el mar se apaga, la magia falla y las sombras crecen.",
+  "Se convocó al Gran Torneo: quien llegue a la final y la gane sabrá dónde está el Salmón.",
+];
+// por qué pelea cada uno, y cómo termina su historia si gana
+const STORY = {
+  michiloco: { why: "Fui el villano de esta historia. Si devuelvo el Salmón, tal vez el mundo me perdone… y yo también.",
+               end: "Michiloco entregó el Salmón al consejo de los reinos. Nadie lo aplaudió… hasta que Lupita, desde el fondo, empezó a hacerlo." },
+  lupita:    { why: "Mi reino depende de la magia del Salmón. Una princesa no espera que la rescaten: sale a buscarlo.",
+               end: "La corona de Lupita brilló de todos los colores a la vez. Con el Salmón de vuelta, la Escuela de Hechicería abrió sus puertas a todos." },
+  bruce:     { why: "Tengo un mapa viejo, un sombrero gastado y un presentimiento. Esta es la aventura de mi vida.",
+               end: "Bruce encontró el Salmón dentro de un cofre en la Isla Flotante. Lo devolvió… y se quedó con el mapa para la próxima aventura." },
+  kai:       { why: "El Maestro Yubari me enseñó que la espada protege. Hoy voy a demostrar que aprendí.",
+               end: "Kai envainó sus katanas frente a Yubari. El maestro no dijo nada: sólo sonrió. Era todo lo que Kai necesitaba." },
+  atlas:     { why: "El laberinto que cuido tiene una puerta que nadie abrió en mil años. Sospecho que el Salmón está detrás.",
+               end: "Atlas abrió la puerta del laberinto. El Salmón estaba ahí, dormido. Atlas lo despertó con un abrazo (con cuidado esta vez)." },
+  nocturna:  { why: "Dicen que las sombras se lo llevaron. Las sombras me obedecen a mí. Alguien está usando mi nombre.",
+               end: "Nocturna descubrió quién se hacía pasar por ella. Lo hizo desaparecer en la oscuridad y devolvió el Salmón… con una sonrisa inquietante." },
+  viper:     { why: "Todos buscan el Salmón para devolverlo. Yo lo busco para mí. Que gane el más astuto.",
+               end: "Viper ganó el torneo y escondió el Salmón. Pero al mirarlo brillar, algo cambió. A la mañana siguiente, el Salmón estaba de vuelta en el mar." },
+  yubari:    { why: "Ya peleé muchos torneos. Este no lo peleo por la gloria: lo peleo para que mis alumnos tengan un mañana.",
+               end: "El Maestro Yubari devolvió el Salmón al océano y se sentó a meditar en la orilla. Dicen que todavía está ahí, sonriendo." },
+  ratin:     { why: "Nadie apuesta por el más chiquito. Mejor: así nadie me ve venir.",
+               end: "Ratín levantó el trofeo, que era tres veces más grande que él. Desde ese día, en todos los reinos, el picante se sirve en su honor." },
+};
+// rival personal de cada uno (aparece en la primera pelea de la final)
+const STORY_RIVAL = { michiloco: "lupita", lupita: "nocturna", bruce: "viper", kai: "yubari", atlas: "ratin",
+                      nocturna: "lupita", viper: "bruce", yubari: "kai", ratin: "atlas" };
+const STORY_BOSSES = ["akuma", "nocturna", "viper"];            // jefe final: el primero que exista y no seas vos
+const STORY_STEPS = ["PELEA 1", "PELEA 2", "PELEA 3", "PELEA 4", "SEMIFINAL · 1ª", "SEMIFINAL · 2ª", "FINAL · 1ª", "FINAL · 2ª"];
+const STORY_FINAL_STAGE = ["flotante"];
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+function storyStart(pickId) {
+  const ids = ROSTER.map((c) => c.id).filter((id) => id !== pickId);
+  const boss = STORY_BOSSES.find((id) => id !== pickId && ids.includes(id)) || ids[ids.length - 1];
+  let rival = STORY_RIVAL[pickId];
+  if (!rival || rival === boss || !ids.includes(rival)) rival = ids.find((id) => id !== boss);
+  const rest = shuffle(ids.filter((id) => id !== boss && id !== rival)).slice(0, 6);
+  const opp = [...rest, rival, boss];
+  const fin = STORY_FINAL_STAGE.find((s) => STAGES.includes(s));
+  const stages = shuffle(STAGES.filter((s) => s !== fin));
+  game.story = {
+    pick: pickId, opp, idx: 0, continues: 0,
+    stages: opp.map((_, i) => i >= 6 && fin ? fin : stages[i % stages.length]),
+  };
+  game.pick1 = pickId;
+  game.scene = "storyintro"; game.sceneT = 0;
+  music.menu();
+}
+function storyFight() {                                         // arranca la pelea actual de la escalera
+  const st = game.story;
+  game.pick2 = st.opp[st.idx];
+  game.stagePick = st.stages[st.idx];
+  startMatch();
+}
+// dificultad de la CPU: 0 = muy fácil · 1 = la de siempre
+function aiSkill() {
+  if (!game.story) return 1;
+  return Math.min(1, 0.34 + game.story.idx * 0.095);
+}
+function updateStory() {
+  const sc = game.scene, st = game.story;
+  music.menu();
+  if (pressed["Escape"]) { game.story = null; goTitle(); return; }
+  if (sc === "storyintro") {
+    if (game.sceneT > 0.8 && anyConfirm()) { game.scene = "ladder"; game.sceneT = 0; sfx.round(); }
+  } else if (sc === "ladder") {
+    if (game.sceneT > 0.7 && anyConfirm()) { sfx.round(); storyFight(); }
+    else if (game.sceneT > 4.5) storyFight();
+  } else if (sc === "continue") {
+    const left = 9 - Math.floor(game.sceneT);
+    if (game.sceneT > 0.6 && anyConfirm()) { st.continues++; sfx.round(); storyFight(); }
+    else if (left < 0) { game.story = null; goTitle(); }
+  } else if (sc === "storyend") {
+    if (game.sceneT > 2 && anyConfirm()) { game.story = null; goTitle(); }
+  }
+}
+function storyAfterMatch() {                                    // se llama al terminar un combate en modo historia
+  const st = game.story;
+  if (game.matchWinner === 1) {
+    st.idx++;
+    if (st.idx >= st.opp.length) { game.scene = "storyend"; game.sceneT = 0; ann.say("", ["win"]); return; }
+    game.scene = "ladder"; game.sceneT = 0;
+  } else { game.scene = "continue"; game.sceneT = 0; }
+}
+
+function storyBg(top, bot) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top); g.addColorStop(1, bot);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function drawStoryIntro() {
+  const st = game.story, c = byId(st.pick);
+  storyBg("#1d1530", "#07060d");
+  drawBigBust(c, W * 0.2, GROUND - 6, 1, game.sceneT);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd24a"; ctx.font = "bold 30px monospace";
+  ctx.fillText("MODO HISTORIA", W * 0.62, 62);
+  ctx.fillStyle = "#cdd5f0"; ctx.font = "14px monospace";
+  let y = 104;
+  const reveal = Math.min(STORY_PROLOGUE.length, Math.floor(game.sceneT / 1.1) + 1);
+  for (let i = 0; i < reveal; i++) y = wrapText(STORY_PROLOGUE[i], W * 0.62, y, 520, 19) + 19 + 8;
+  if (game.sceneT > 2.4) {
+    ctx.fillStyle = "#ffd24a"; ctx.font = "bold 18px monospace";
+    ctx.fillText(c.name.toUpperCase(), W * 0.62, y + 18);
+    ctx.fillStyle = "#e7ecff"; ctx.font = "italic 14px monospace";
+    wrapText("« " + STORY[c.id].why + " »", W * 0.62, y + 44, 500, 19);
+  }
+  blinkHint(IS_TOUCH ? "tocá para empezar" : "ENTER / golpe para empezar", H - 24, 0.8);
+  ctx.textAlign = "left";
+}
+function blinkHint(txt, y, after) {
+  if (game.sceneT > after && Math.sin(game.sceneT * 4) > -0.2) {
+    ctx.fillStyle = "#8b95b8"; ctx.font = "13px monospace"; ctx.textAlign = "center";
+    ctx.fillText(txt, W / 2, y);
+  }
+}
+function drawLadder() {
+  const st = game.story, n = st.opp.length;
+  storyBg("#141c33", "#06080f");
+  ctx.textAlign = "center";
+  const step = STORY_STEPS[st.idx] || "";
+  const isSemi = st.idx === 4 || st.idx === 5, isFinal = st.idx >= 6;
+  ctx.fillStyle = isFinal ? "#ff5470" : isSemi ? "#ffb14a" : "#ffd24a";
+  ctx.font = "bold 30px monospace";
+  ctx.fillText(isFinal ? (st.idx === 7 ? "¡GRAN FINAL!" : "FINAL") : isSemi ? "SEMIFINAL" : step, W / 2, 50);
+  if ((st.idx === 5 || st.idx === 7)) {
+    ctx.fillStyle = "#ff8b6a"; ctx.font = "bold 15px monospace";
+    ctx.fillText("¡SIN DESCANSO! Ahora viene el segundo rival", W / 2, 76);
+  } else if (st.idx === 4 || st.idx === 6) {
+    ctx.fillStyle = "#cdd5f0"; ctx.font = "14px monospace";
+    ctx.fillText("Dos peleas seguidas: primero uno… y después el otro", W / 2, 76);
+  }
+  // escalera: 8 casillas
+  const cw = 98, gap = 8, tot = n * cw + (n - 1) * gap, ox = (W - tot) / 2, oy = 110, chh = 150;
+  for (let i = 0; i < n; i++) {
+    const x = ox + i * (cw + gap) + (i >= 4 ? 6 : 0) + (i >= 6 ? 6 : 0) - 6;
+    const c = byId(st.opp[i]);
+    const done = i < st.idx, cur = i === st.idx;
+    ctx.save();
+    ctx.fillStyle = cur ? "#25335c" : "#0e1424";
+    roundRect(x, oy, cw, chh, 10); ctx.fill();
+    ctx.beginPath(); roundRect(x, oy, cw, chh, 10); ctx.clip();
+    ctx.translate(x + cw / 2, oy + chh - 18);
+    ctx.scale(0.4, 0.4);
+    if (done) ctx.globalAlpha = 0.35;
+    drawFighter(puppet(c, -1, game.sceneT + i));
+    ctx.restore();
+    if (done) {                                                // tachado
+      ctx.strokeStyle = "#ff5470"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(x + 18, oy + 30); ctx.lineTo(x + cw - 18, oy + chh - 40);
+      ctx.moveTo(x + cw - 18, oy + 30); ctx.lineTo(x + 18, oy + chh - 40); ctx.stroke();
+    }
+    if (cur) {
+      ctx.strokeStyle = "#4aa3ff"; ctx.lineWidth = 3 + Math.sin(game.sceneT * 6);
+      roundRect(x - 2, oy - 2, cw + 4, chh + 4, 11); ctx.stroke();
+    }
+    ctx.fillStyle = cur ? "#fff" : "#8b95b8"; ctx.font = "bold 9px monospace";
+    ctx.fillText(c.name.toUpperCase(), x + cw / 2, oy + chh - 5);
+    ctx.fillStyle = i >= 6 ? "#ff5470" : i >= 4 ? "#ffb14a" : "#6b7699";
+    ctx.font = "9px monospace";
+    ctx.fillText(i >= 6 ? "FINAL" : i >= 4 ? "SEMI" : "PELEA " + (i + 1), x + cw / 2, oy - 8);
+  }
+  // quién contra quién
+  const me = byId(st.pick), op = byId(st.opp[st.idx]);
+  ctx.fillStyle = "#eef2ff"; ctx.font = "bold 22px monospace";
+  ctx.fillText(me.name.toUpperCase() + "   VS   " + op.name.toUpperCase(), W / 2, oy + chh + 52);
+  ctx.fillStyle = "#8b95b8"; ctx.font = "13px monospace";
+  ctx.fillText("Escenario: " + (STAGE_NAME[st.stages[st.idx]] || st.stages[st.idx]) +
+    "   ·   Dificultad " + "★".repeat(1 + Math.round(aiSkill() * 4)), W / 2, oy + chh + 76);
+  blinkHint(IS_TOUCH ? "tocá para pelear" : "ENTER / golpe para pelear", H - 22, 0.7);
+  ctx.textAlign = "left";
+}
+function drawContinue() {
+  const st = game.story, left = Math.max(0, 9 - Math.floor(game.sceneT));
+  storyBg("#2a0a12", "#050204");
+  drawBigBust(byId(st.pick), W * 0.25, GROUND - 6, 1, 0);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ff5470"; ctx.font = "bold 48px monospace";
+  ctx.fillText("¿CONTINUAR?", W * 0.64, 170);
+  ctx.fillStyle = "#ffd24a"; ctx.font = "bold 96px monospace";
+  ctx.fillText(String(left), W * 0.64, 290);
+  ctx.fillStyle = "#cdd5f0"; ctx.font = "14px monospace";
+  ctx.fillText("Volvés a pelear contra " + byId(st.opp[st.idx]).name + " (" + STORY_STEPS[st.idx] + ")", W * 0.64, 340);
+  blinkHint(IS_TOUCH ? "tocá para seguir · ☰ para salir" : "ENTER para seguir · ESC para salir", H - 24, 0.6);
+  ctx.textAlign = "left";
+}
+function drawStoryEnd() {
+  const st = game.story, c = byId(st.pick);
+  storyBg("#3a2a08", "#0a0703");
+  // rayos de luz
+  ctx.save(); ctx.translate(W * 0.25, GROUND - 160); ctx.rotate(game.sceneT * 0.2);
+  for (let i = 0; i < 12; i++) {
+    ctx.rotate(Math.PI / 6); ctx.fillStyle = "rgba(255,210,74,.07)";
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(600, -60); ctx.lineTo(600, 60); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  drawBigBust(c, W * 0.25, GROUND - 6, 1, game.sceneT);
+  // el salmón dorado
+  const sx = W * 0.25, sy = 96 + Math.sin(game.sceneT * 2) * 8;
+  ctx.save(); ctx.translate(sx, sy); ctx.fillStyle = "#ffd24a"; ctx.shadowColor = "#ffd24a"; ctx.shadowBlur = 24;
+  ctx.beginPath(); ctx.ellipse(0, 0, 34, 18, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(-52, -16); ctx.lineTo(-52, 16); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd24a"; ctx.font = "bold 34px monospace";
+  ctx.fillText("¡CAMPEÓN DEL TORNEO!", W * 0.64, 80);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 20px monospace";
+  ctx.fillText(c.name.toUpperCase(), W * 0.64, 116);
+  ctx.fillStyle = "#f3e6c4"; ctx.font = "15px monospace";
+  wrapText(STORY[c.id] ? STORY[c.id].end : "Encontró el Salmón Perdido y lo devolvió al mar.", W * 0.64, 166, 480, 21);
+  ctx.fillStyle = "#b9a77a"; ctx.font = "13px monospace";
+  ctx.fillText(st.continues === 0 ? "¡Sin usar ningún continuar! ★" : "Continuaste " + st.continues + (st.continues === 1 ? " vez" : " veces"), W * 0.64, 380);
+  blinkHint(IS_TOUCH ? "tocá para volver al menú" : "ENTER para volver al menú", H - 24, 2);
+  ctx.textAlign = "left";
+}
 
 // arma que cada quien extiende al hacer piña (golpe) + cómo se mueve
 const MELEE_WEAPON = {
@@ -4009,7 +4243,8 @@ function drawMatchEnd() {
   ctx.font = "16px monospace"; ctx.fillStyle = "#8b95b8";
   ctx.fillText("Marcador  " + game.wins[0] + " – " + game.wins[1], W / 2, H / 2 + 26);
   if (game.sceneT > 0.6 && Math.sin(game.sceneT * 4) > 0)
-    ctx.fillText("pulsa ENTER para volver a elegir", W / 2, H / 2 + 60);
+    ctx.fillText(game.story ? (w === 1 ? (IS_TOUCH ? "tocá para seguir la historia" : "pulsa ENTER para seguir la historia") : (IS_TOUCH ? "tocá para continuar" : "pulsa ENTER para continuar"))
+      : (IS_TOUCH ? "tocá para volver a elegir" : "pulsa ENTER para volver a elegir"), W / 2, H / 2 + 60);
   ctx.textAlign = "left";
 }
 function drawPause() {
@@ -4134,7 +4369,7 @@ function drawSelect() {
 
   ctx.textAlign = "center"; ctx.fillStyle = "#eef2ff"; ctx.font = "bold 22px monospace";
   let title = "ELIGE LUCHADOR";
-  if (game.mode === 1) title = game.selPick === 0 ? "JUGADOR 1 — ELIGE TU LUCHADOR" : "ELIGE AL RIVAL";
+  if (game.mode === 1) title = game.storySel ? "MODO HISTORIA — ELIGE TU LUCHADOR" : game.selPick === 0 ? "JUGADOR 1 — ELIGE TU LUCHADOR" : "ELIGE AL RIVAL";
   ctx.fillText(title, W / 2, 40);
 
   const gx = W / 2 - 3 * 96 / 1 + 0; // compute grid
@@ -4213,6 +4448,7 @@ function wrapText(txt, cx, y, maxW, lh) {
     line += w + " ";
   }
   ctx.fillText(line.trim(), cx, yy);
+  return yy;
 }
 function drawBigBust(char, x, y, facing, t) {
   ctx.save();
