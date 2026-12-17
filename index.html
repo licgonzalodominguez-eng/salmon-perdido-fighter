@@ -37,10 +37,16 @@
   #touch button:active{background:rgba(74,163,255,.55);border-color:#fff}
   #touch .pad{position:absolute;left:max(10px,env(safe-area-inset-left));bottom:10px;width:190px;height:190px}
   #touch .acts{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:10px;width:192px;height:192px}
-  #touch [data-k=up]{left:66px;bottom:128px}
-  #touch [data-k=left]{left:4px;bottom:66px}
-  #touch [data-k=down]{left:66px;bottom:4px}
-  #touch [data-k=right]{left:128px;bottom:66px}
+  /* joystick: base redonda + perilla que sigue al pulgar */
+  #touch .stick{position:absolute;left:0;bottom:0;width:190px;height:190px;pointer-events:auto;touch-action:none}
+  #touch .stick .base{position:absolute;left:25px;top:25px;width:140px;height:140px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.25);background:radial-gradient(circle,rgba(30,40,64,.35),rgba(10,14,24,.55));
+    backdrop-filter:blur(2px)}
+  #touch .stick .base i{position:absolute;color:rgba(255,255,255,.35);font:700 12px monospace;font-style:normal}
+  #touch .stick .knob{position:absolute;left:62px;top:62px;width:66px;height:66px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.55);background:radial-gradient(circle at 35% 30%,#6d86c4,#2b3a66);
+    box-shadow:0 4px 14px rgba(0,0,0,.5);transition:transform .08s}
+  #touch .stick.on .knob{transition:none;border-color:#fff}
   /* 3 x 3: arriba bloqueo y especiales, después golpes y patadas (suave · medio · fuerte) */
   #touch .acts button{width:56px;height:56px;font-size:14px;line-height:1.05;flex-direction:column}
   #touch .acts button small{font-size:10px;opacity:.85;font-weight:700}
@@ -81,10 +87,10 @@
       <canvas id="game" width="960" height="540"></canvas>
       <div id="touch" aria-hidden="true">
         <div class="pad">
-          <button data-k="up" aria-label="saltar">▲</button>
-          <button data-k="left" aria-label="izquierda">◀</button>
-          <button data-k="down" aria-label="agacharse">▼</button>
-          <button data-k="right" aria-label="derecha">▶</button>
+          <div class="stick" aria-label="joystick">
+            <div class="base"><i style="left:63px;top:4px">▲</i><i style="left:63px;bottom:4px">▼</i><i style="left:6px;top:61px">◀</i><i style="right:6px;top:61px">▶</i></div>
+            <div class="knob"></div>
+          </div>
         </div>
         <div class="acts">
           <button class="c1 r1" data-k="block" aria-label="bloquear">🛡<small>BLOQ</small></button>
@@ -668,6 +674,41 @@ applyTouch(IS_TOUCH);
     b.addEventListener("mousedown", down);
     b.addEventListener("mouseup", up);
   }
+  // joystick: arrastrar el pulgar da las 8 direcciones (como apretar las flechas)
+  {
+    const stick = document.querySelector("#touch .stick"), knob = stick.querySelector(".knob");
+    const R = 62;                                   // recorrido máximo de la perilla
+    let pid = null, cx = 0, cy = 0;
+    const dirs = { left: false, right: false, up: false, down: false };
+    const setDir = (d, on) => { if (dirs[d] !== on) { dirs[d] = on; setBtn(d, on); } };
+    const move = (e) => {
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const len = Math.hypot(dx, dy);
+      if (len > R) { dx *= R / len; dy *= R / len; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      const nx = dx / R, ny = dy / R;
+      setDir("left", nx < -0.38); setDir("right", nx > 0.38);
+      setDir("up", ny < -0.5);    setDir("down", ny > 0.5);   // vertical pide un poco más, para no saltar sin querer
+    };
+    const release = () => {
+      pid = null; stick.classList.remove("on"); knob.style.transform = "";
+      for (const d in dirs) setDir(d, false);
+    };
+    stick.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (pid !== null) return;
+      pid = e.pointerId; stick.classList.add("on");
+      try { stick.setPointerCapture(pid); } catch (er) {}
+      const r = stick.querySelector(".base").getBoundingClientRect();
+      cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+      move(e);
+    }, { passive: false });
+    stick.addEventListener("pointermove", (e) => { if (e.pointerId === pid) { e.preventDefault(); move(e); } }, { passive: false });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+      stick.addEventListener(ev, (e) => { if (e.pointerId === pid) release(); });
+    addEventListener("blur", release);
+  }
+
   // tocar la pantalla maneja los menús: tocar una opción, un luchador o un escenario
   cv.addEventListener("pointerdown", (e) => { if (tapScreen(canvasPoint(e))) e.preventDefault(); });
 
