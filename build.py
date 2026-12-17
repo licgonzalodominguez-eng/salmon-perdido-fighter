@@ -1,4 +1,4 @@
-"""Genera dist/salmon-perdido-fighter.html: un solo archivo con los sprites incrustados.
+"""Genera dist/salmon-perdido-fighter.html: un solo archivo con sprites, escenarios y audio incrustados.
 Uso:  python build.py
 """
 import base64, os, mimetypes
@@ -30,8 +30,12 @@ POSES = os.path.join(SPRITES, "poses")
 pose_ids = sorted(os.path.splitext(n)[0] for n in os.listdir(POSES) if n.endswith(".png")) if os.path.isdir(POSES) else []
 parts += mapfor(pose_ids, POSES, ".png")
 stage_parts = mapfor(STAGE_IDS, STAGES_DIR, ".jpg")
+AUDIO = os.path.join(ROOT, "assets", "audio")
+audio_ids = sorted(os.path.splitext(n)[0] for n in os.listdir(AUDIO) if n.endswith(".mp3")) if os.path.isdir(AUDIO) else []
+audio_parts = mapfor(audio_ids, AUDIO, ".mp3")
 inject = ("<script>window.SPRITE_DATA={" + ",".join(parts) + "};"
-          + "window.STAGE_DATA={" + ",".join(stage_parts) + "};</script>\n")
+          + "window.STAGE_DATA={" + ",".join(stage_parts) + "};"
+          + "window.AUDIO_DATA={" + ",".join(audio_parts) + "};</script>\n")
 
 with open(os.path.join(ROOT, "index.html"), "r", encoding="utf-8") as f:
     html = f.read()
@@ -46,4 +50,4 @@ with open(out, "w", encoding="utf-8") as f:
     f.write(html)
 
 kb = os.path.getsize(out) / 1024
-print(f"OK  {out}  ({kb:.0f} KB, {len(parts)} sprites + {len(stage_parts)} escenarios)")
+print(f"OK  {out}  ({kb:.0f} KB, {len(parts)} sprites + {len(stage_parts)} escenarios + {len(audio_parts)} sonidos)")
