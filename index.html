@@ -35,16 +35,20 @@
     display:flex;align-items:center;justify-content:center;backdrop-filter:blur(2px);
   }
   #touch button:active{background:rgba(74,163,255,.55);border-color:#fff}
-  #touch .pad{position:absolute;left:12px;bottom:12px;width:190px;height:190px}
-  #touch .acts{position:absolute;right:12px;bottom:12px;width:190px;height:190px}
+  #touch .pad{position:absolute;left:max(10px,env(safe-area-inset-left));bottom:10px;width:190px;height:190px}
+  #touch .acts{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:10px;width:192px;height:192px}
   #touch [data-k=up]{left:66px;bottom:128px}
   #touch [data-k=left]{left:4px;bottom:66px}
   #touch [data-k=down]{left:66px;bottom:4px}
   #touch [data-k=right]{left:128px;bottom:66px}
-  #touch [data-k=punch2]{right:66px;bottom:128px}
-  #touch [data-k=kick2]{right:4px;bottom:66px}
-  #touch [data-k=block]{right:128px;bottom:66px}
-  #touch [data-k=special]{right:66px;bottom:4px;border-color:#4ad6ff;color:#4ad6ff}
+  /* 3 x 3: arriba bloqueo y especiales, después golpes y patadas (suave · medio · fuerte) */
+  #touch .acts button{width:56px;height:56px;font-size:14px;line-height:1.05;flex-direction:column}
+  #touch .acts button small{font-size:10px;opacity:.85;font-weight:700}
+  #touch .acts .c1{left:4px}  #touch .acts .c2{left:68px}  #touch .acts .c3{left:132px}
+  #touch .acts .r1{bottom:132px} #touch .acts .r2{bottom:68px} #touch .acts .r3{bottom:4px}
+  #touch [data-k=block]{border-color:#9be38a;color:#9be38a}
+  #touch [data-k=special],#touch [data-k=special2]{border-color:#4ad6ff;color:#4ad6ff}
+  #touch [data-k^=kick]{border-color:rgba(255,190,90,.55)}
   .rotate{position:absolute;left:0;right:0;top:0;z-index:6;display:none;
     text-align:center;padding:6px 10px;background:rgba(6,9,16,.75);color:var(--ink);
     font-size:13px;pointer-events:none}
@@ -83,10 +87,15 @@
           <button data-k="right" aria-label="derecha">▶</button>
         </div>
         <div class="acts">
-          <button data-k="punch2" aria-label="golpe">P</button>
-          <button data-k="kick2" aria-label="patada">K</button>
-          <button data-k="block" aria-label="bloquear">B</button>
-          <button data-k="special" aria-label="especial">★</button>
+          <button class="c1 r1" data-k="block" aria-label="bloquear">🛡<small>BLOQ</small></button>
+          <button class="c2 r1" data-k="special" aria-label="especial">★<small>ESP</small></button>
+          <button class="c3 r1" data-k="special2" aria-label="especial 2">✦<small>ESP 2</small></button>
+          <button class="c1 r2" data-k="punch" aria-label="golpe suave">👊<small>suave</small></button>
+          <button class="c2 r2" data-k="punch2" aria-label="golpe medio">👊<small>medio</small></button>
+          <button class="c3 r2" data-k="punch3" aria-label="golpe fuerte">👊<small>fuerte</small></button>
+          <button class="c1 r3" data-k="kick" aria-label="patada suave">🦶<small>suave</small></button>
+          <button class="c2 r3" data-k="kick2" aria-label="patada media">🦶<small>media</small></button>
+          <button class="c3 r3" data-k="kick3" aria-label="patada fuerte">🦶<small>fuerte</small></button>
         </div>
       </div>
       <div class="rotate">Girá el teléfono para jugar ↺</div>
@@ -647,18 +656,8 @@ applyTouch(IS_TOUCH);
     b.addEventListener("mousedown", down);
     b.addEventListener("mouseup", up);
   }
-  // red de seguridad: tocar la pantalla (fuera de los botones) confirma en los menús
-  const tapMenu = () => {
-    if (["title", "versus", "roundend", "matchend"].includes(game.scene)) pressed["Enter"] = true;
-  };
-  cv.addEventListener("pointerdown", (e) => {
-    if (!game.paused) return;
-    const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * H;
-    const i = Math.floor((y - (PAUSE_Y0 - 32)) / PAUSE_ROW);
-    if (i >= 0 && i < PAUSE_ITEMS.length) { game.pauseSel = i; pauseAction(i); }
-  });
-  cv.addEventListener("pointerdown", tapMenu);
-  cv.addEventListener("touchstart", tapMenu, { passive: true });
+  // tocar la pantalla maneja los menús: tocar una opción, un luchador o un escenario
+  cv.addEventListener("pointerdown", (e) => { if (tapScreen(canvasPoint(e))) e.preventDefault(); });
 
   // botón de salir de la pelea (visible sólo en combate / elección de escenario)
   const exitBtn = document.getElementById("exitBtn");
@@ -680,6 +679,51 @@ applyTouch(IS_TOUCH);
   addEventListener("contextmenu", (e) => { if (document.body.classList.contains("touch")) e.preventDefault(); });
 }
 
+/* posición del toque en coordenadas del juego (el canvas puede tener bandas negras a los lados) */
+function canvasPoint(e) {
+  const r = cv.getBoundingClientRect();
+  const k = Math.min(r.width / W, r.height / H);
+  const ox = (r.width - W * k) / 2, oy = (r.height - H * k) / 2;
+  return { x: (e.clientX - r.left - ox) / k, y: (e.clientY - r.top - oy) / k };
+}
+function gridHit(p, ox, oy, cell, n) {           // qué casilla de una grilla de 3 columnas se tocó
+  const c = Math.floor((p.x - ox) / cell), r = Math.floor((p.y - oy) / cell);
+  if (c < 0 || c > 2 || r < 0 || r * 3 + c >= n) return -1;
+  return r * 3 + c;
+}
+function tapScreen(p) {
+  if (game.paused) {
+    const i = Math.floor((p.y - (PAUSE_Y0 - 32)) / PAUSE_ROW);
+    if (i >= 0 && i < PAUSE_ITEMS.length) { game.pauseSel = i; pauseAction(i); }
+    return true;
+  }
+  const sc = game.scene;
+  if (sc === "title") {
+    for (let i = 0; i < MENU.length; i++) {
+      const y = 312 + i * 38;
+      if (p.y > y - 28 && p.y < y + 12 && Math.abs(p.x - W / 2) < 260) { game.menuSel = i; pressed["Enter"] = true; }
+    }
+    return true;
+  }
+  if (sc === "controls") { game.scene = "title"; sfx.ui(); return true; }
+  if (sc === "select") {                           // primer toque marca, segundo toque elige
+    const cell = 118, i = gridHit(p, (W - cell * 3) / 2, 70, cell, 9);
+    if (i < 0) return true;
+    if (game.cur1 === i) pressed["Enter"] = true;
+    else { game.cur1 = i; sfx.ui(); }
+    return true;
+  }
+  if (sc === "stageselect") {
+    const cell = 150, i = gridHit(p, (W - cell * 3) / 2, 70, cell, 9);
+    if (i < 0) return true;
+    if (game.stageCursor === i) pressed["Enter"] = true;
+    else { game.stageCursor = i; sfx.ui(); }
+    return true;
+  }
+  if (sc === "versus" || sc === "roundend" || sc === "matchend") { pressed["Enter"] = true; return true; }
+  return false;
+}
+
 function readInput(map) {
   return {
     left: !!keys[map.left], right: !!keys[map.right], up: !!keys[map.up], down: !!keys[map.down],
@@ -690,7 +734,8 @@ function readInput(map) {
     kick2: !!pressed[map.kick2], kick3: !!pressed[map.kick3],
   };
 }
-const anyConfirm = () => pressed["Enter"] || pressed["Space"] || pressed[MAP1.punch] || pressed[MAP2.punch] || pressed["KeyF"] || pressed["Digit1"];
+const anyConfirm = () => pressed["Enter"] || pressed["Space"] || pressed[MAP1.punch] || pressed[MAP2.punch] || pressed["KeyF"] || pressed["Digit1"]
+  || (IS_TOUCH && (pressed[MAP1.punch2] || pressed[MAP1.punch3] || pressed[MAP1.kick] || pressed[MAP1.kick2] || pressed[MAP1.kick3]));
 
 /* ============================================================ ROSTER */
 const ROSTER = [
@@ -1419,7 +1464,7 @@ function drawStageSelect() {
     }
   }
   ctx.fillStyle = "#6b7699"; ctx.font = "12px monospace";
-  ctx.fillText("mover con la cruceta · confirmar · ESC para volver", W / 2, oy + 3 * cell + 26);
+  ctx.fillText(IS_TOUCH ? "tocá un escenario · tocalo otra vez para pelear · ☰ para volver" : "mover con la cruceta · confirmar · ESC para volver", W / 2, oy + 3 * cell + 26);
   ctx.textAlign = "left";
 }
 function beginRound() {
@@ -2307,7 +2352,7 @@ function resolveKO(winner, byTime) {
 /* ---- title ---- */
 // en teléfono se oculta "2 JUGADORES" (no hay controles para el 2º)
 const MENU = IS_TOUCH
-  ? [{ label: "1 JUGADOR  (vs CPU)", act: 1 }, { label: "CONTROLES", act: "controls" }]
+  ? [{ label: "1 JUGADOR  (vs CPU)", act: 1 }]
   : [{ label: "1 JUGADOR  (vs CPU)", act: 1 }, { label: "2 JUGADORES", act: 2 }, { label: "CONTROLES", act: "controls" }];
 function updateTitle() {
   music.menu();
@@ -2378,7 +2423,7 @@ function updateSelect() {
     if (pressed[MAP1.right]) { game.cur1 = moveCur(game.cur1, 1, 0); sfx.ui(); }
     if (pressed[MAP1.up]) { game.cur1 = moveCur(game.cur1, 0, -1); sfx.ui(); }
     if (pressed[MAP1.down]) { game.cur1 = moveCur(game.cur1, 0, 1); sfx.ui(); }
-    if (pressed[MAP1.punch] || pressed["Enter"]) {
+    if (pressed[MAP1.punch] || pressed["Enter"] || (IS_TOUCH && anyConfirm())) {
       sfx.round();
       if (game.mode === 1) {
         ann.say("", ["n_" + ROSTER[game.cur1].id]);
@@ -3961,7 +4006,7 @@ function drawTitle() {
     ctx.fillText((sel ? "▶  " : "    ") + MENU[i].label, W / 2, 312 + i * 38);
   }
   ctx.fillStyle = "#8b95b8"; ctx.font = "13px monospace";
-  ctx.fillText(IS_TOUCH ? "usá ▲/▼ para elegir · P para confirmar" : "W/S o ↑/↓ para elegir · ENTER para confirmar", W / 2, 448);
+  ctx.fillText(IS_TOUCH ? "tocá una opción para empezar" : "W/S o ↑/↓ para elegir · ENTER para confirmar", W / 2, 448);
   ctx.fillText("9 luchadores · al mejor de 3 · especial único por personaje", W / 2, 470);
   ctx.textAlign = "left";
 }
@@ -4072,7 +4117,7 @@ function drawSelect() {
 
   ctx.fillStyle = "#6b7699"; ctx.font = "12px monospace";
   ctx.fillText(IS_TOUCH
-    ? "movete con la cruceta · P para elegir"
+    ? "tocá un luchador para verlo · tocalo otra vez para elegirlo"
     : game.mode === 2
       ? "P1 mueve con A/D/W/S y confirma con F   ·   P2 con flechas y 1"
       : "mueve con A/D/W/S · confirma con F/ENTER", W / 2, H - 20);
