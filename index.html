@@ -405,8 +405,15 @@ function loadSound(n) {
 }
 function startAudio() {                         // el navegador sólo deja sonar tras un toque/tecla
   try {
+    // iPhone: que suene aunque el botón de silencio del costado esté puesto
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === "suspended") actx.resume();
+    if (actx.state !== "running") {
+      actx.resume();
+      // iPhone viejo: reproducir un sonido mudo dentro del toque "destraba" el audio
+      const sb = actx.createBufferSource(); sb.buffer = actx.createBuffer(1, 1, 22050);
+      sb.connect(actx.destination); sb.start(0);
+    }
   } catch (e) { return; }
   if (audioStarted) return;
   audioStarted = true;
@@ -415,8 +422,13 @@ function startAudio() {                         // el navegador sólo deja sonar
   const next = () => { if (i < AUDIO_NAMES.length) loadSound(AUDIO_NAMES[i++]).then(next); };
   for (let k = 0; k < 6; k++) next();
 }
-addEventListener("keydown", startAudio);
-addEventListener("pointerdown", startAudio);
+// en el celular el toque sólo cuenta al LEVANTAR el dedo (touchend / pointerup / click), no al apoyarlo
+for (const ev of ["keydown", "mousedown", "pointerdown", "pointerup", "touchstart", "touchend", "click"])
+  addEventListener(ev, startAudio, { capture: true, passive: true });
+// al volver a la app (después de bloquear la pantalla o cambiar de app) se reanuda el sonido
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && actx && actx.state !== "running") { try { actx.resume(); } catch (e) {} }
+});
 function smp(n, vol = 1, rate = 1, delay = 0) {
   if (muted || !actx || !BUF[n]) return null;
   try {
