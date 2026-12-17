@@ -2139,6 +2139,31 @@ function buildHand(id, im) {
     im.src = (window.SPRITE_DATA && window.SPRITE_DATA[r.id]) || ("assets/sprites/" + r.id + ".png");
   }
 })();
+/* poses de acción generadas con IA (assets/sprites/poses/<id>_<pose>.png, las arma assets/_poses.py).
+   Si un personaje no tiene una pose, se usa su sprite base deformado como antes. */
+const POSES_AVAILABLE = ["bruce_kick", "bruce_punch", "lupita_cast", "lupita_hurt", "michiloco_cast"];
+const POSE_IMG = {};
+(function preloadPoses() {
+  for (const key of POSES_AVAILABLE) {
+    const im = new Image();
+    im.onload = () => { POSE_IMG[key] = im; };
+    im.src = (window.SPRITE_DATA && window.SPRITE_DATA[key]) || ("assets/sprites/poses/" + key + ".png");
+  }
+})();
+const POSE_PUNCH = new Set(["light", "mpunch", "hpunch", "upper", "riposte", "grab"]);
+const POSE_KICK = new Set(["lkick", "mkick", "heavy", "clow", "air"]);
+function poseKey(f) {                              // qué pose corresponde al estado actual
+  if (f.ko || (f.state === "hitstun" && !f.blocking)) return "hurt";
+  const a = f.atk;
+  if (!a || (f.state !== "attack" && f.state !== "special")) return null;
+  const d = a.def, end = d.startup + (d.active || 0) + (d.recovery || 0) * 0.6;
+  if (a.t < d.startup * 0.4 || a.t > end) return null;              // amague y vuelta: pose base
+  if (f.state === "special") return a.type === "rise" ? "kick" : "cast";
+  if (POSE_PUNCH.has(a.type)) return "punch";
+  if (POSE_KICK.has(a.type)) return "kick";
+  if (a.type === "projectile") return "cast";                         // arrojadizo
+  return null;
+}
 function tintCanvas(im, color) {
   const c = document.createElement("canvas");
   c.width = im.width; c.height = im.height;
@@ -2388,7 +2413,9 @@ function drawLimbFx(f, im, flipImg, k) {
   }
 }
 function drawSpriteFighter(f) {
-  const im = SPRITES[f.char.id], s = f.scale;
+  const pk = poseKey(f), pim = pk && POSE_IMG[f.char.id + "_" + pk];
+  const im = pim || SPRITES[f.char.id], s = f.scale;
+  const tkey = f.char.id + (pim ? "_" + pk : "");
   const k = SPRITE_H / im.height, w = im.width * k, h = im.height * k;
   const t = f.st, st = f.state;
   const flipImg = f.char.art.flip ? -1 : 1;      // algunos dibujos originales miran al revés
@@ -2511,7 +2538,7 @@ function drawSpriteFighter(f) {
   ctx.save(); ctx.scale(flipImg, 1);              // espeja sólo el dibujo si mira al revés
   if (st === "special" && f.atk) {                  // aura del poder: silueta brillante detrás del cuerpo
     const ac = (f.sp && (f.sp.swirl || f.sp.smoke || f.sp.pcolor)) || f.char.col.trim || "#ffffff";
-    const glow = tintedSprite(f.char.id, im, ac);
+    const glow = tintedSprite(tkey, im, ac);
     const pulse = 0.55 + 0.25 * Math.sin(performance.now() / 60);
     ctx.save();
     ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = pulse * sprAlpha * (f.sp && f.sp.boosted ? 1 : 0.75);
@@ -2524,13 +2551,13 @@ function drawSpriteFighter(f) {
   ctx.globalAlpha = 1;
   if (f.flash > 0) {
     ctx.globalAlpha = Math.min(1, f.flash * 4);
-    ctx.drawImage(SPRITES_W[f.char.id], -w / 2, -h, w, h);
+    ctx.drawImage(pim ? tintedSprite(tkey, im, "#ffffff") : SPRITES_W[f.char.id], -w / 2, -h, w, h);
     ctx.globalAlpha = 1;
   }
   ctx.restore();
 
   // mano real (recortada del sprite) / cola de Viper, dentro de la transformación del cuerpo
-  const limb = (st === "attack" || st === "special") && f.atk &&
+  const limb = !pim && (st === "attack" || st === "special") && f.atk &&
     ((PUNCHES.has(f.atk.type) && HAND_CUT[f.char.id]) || (f.char.id === "viper" && KICKS.has(f.atk.type)));
   if (limb) drawLimbFx(f, im, flipImg, k);
 
