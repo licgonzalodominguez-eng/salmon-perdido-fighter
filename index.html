@@ -2562,8 +2562,8 @@ function drawSpriteFighter(f) {
     ((PUNCHES.has(f.atk.type) && HAND_CUT[f.char.id]) || (f.char.id === "viper" && KICKS.has(f.atk.type)));
   if (limb) drawLimbFx(f, im, flipImg, k);
 
-  // estela del golpe (para lo que no tiene mano/cola propia)
-  if ((st === "attack" || st === "special") && f.atk && FX_TYPES.has(f.atk.type) && f.atk.def.active && !limb) {
+  // estela del golpe: sólo si no hay pose dibujada (la pose ya muestra el movimiento)
+  if (!pim && (st === "attack" || st === "special") && f.atk && FX_TYPES.has(f.atk.type) && f.atk.def.active && !limb) {
     ctx.save(); ctx.setTransform(baseT);
     drawAttackFx(f);
     ctx.restore();
