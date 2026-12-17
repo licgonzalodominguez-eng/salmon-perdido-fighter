@@ -3236,8 +3236,9 @@ function buildHand(id, im) {
    Si un personaje no tiene una pose, se usa su sprite base deformado como antes. */
 const POSE_TYPES = ["punch", "kick", "hurt", "cast"];
 // cuadros de movimiento extra (caminar, cargar el golpe, agacharse, saltar, cubrirse, barrida, caído, victoria)
-const STATE_POSES = ["walk", "windup", "crouch", "jump", "block", "sweep", "fall", "win"];
-const POSES_MISSING = new Set(["viper_fall"]);   // la IA no lo quiso dibujar: cae girando como antes
+const STATE_POSES = ["walk", "windup", "crouch", "jump", "block", "sweep", "fall", "win",
+  "walk2", "hpunch", "hkick", "uppercut", "jumpkick", "lowpunch", "hurt2", "dizzy"];
+const POSES_MISSING = new Set(["viper_fall", "viper_hkick", "viper_uppercut", "viper_lowpunch", "maca_hpunch", "maca_jumpkick"]);   // la IA no los quiso dibujar: usan el cuadro más parecido
 const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"], STATE_POSES).map((p) => r.id + "_" + p)).filter((k) => !POSES_MISSING.has(k))
   .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe"]);       // poses de fatality
 const POSE_IMG = {};
@@ -3251,19 +3252,29 @@ const POSE_IMG = {};
 const POSE_PUNCH = new Set(["light", "mpunch", "hpunch", "upper", "riposte", "grab"]);
 const POSE_KICK = new Set(["lkick", "mkick", "heavy", "clow", "air"]);
 function hasPose(f, k) { return !!POSE_IMG[f.char.id + "_" + k]; }
+function poseOr(f, k, fb) { return hasPose(f, k) ? k : fb; }
+function isDizzy(f) {                              // ¡FINISH HIM!: el perdedor queda parado y mareado
+  return f.ko && game.roundState === "finish" && game.finish && !game.finish.done && hasPose(f, "dizzy");
+}
 function poseKey(f) {                              // qué cuadro corresponde al estado actual
+  if (isDizzy(f)) return f.grounded ? "dizzy" : poseOr(f, "hurt2", "hurt");
   if (f.ko) return f.st > 0.16 && hasPose(f, "fall") ? "fall" : "hurt";
-  if (f.state === "hitstun" && !f.blocking) return "hurt";
+  if (f.state === "hitstun" && !f.blocking) return !f.grounded ? poseOr(f, "hurt2", "hurt") : "hurt";
   if (f.win) return "win";
   const a = f.atk;
   if (a && (f.state === "attack" || f.state === "special")) {
-    const d = a.def, end = d.startup + (d.active || 0) + (d.recovery || 0) * 0.6;
-    const strikeK = a.type === "clow" && hasPose(f, "sweep") ? "sweep"
-      : f.state === "special" ? (a.type === "rise" ? "kick" : "cast")
-      : POSE_PUNCH.has(a.type) ? "punch" : POSE_KICK.has(a.type) ? "kick"
-      : a.type === "projectile" ? "cast" : null;
+    const d = a.def, end = d.startup + (d.active || 0) + (d.recovery || 0) * 0.6, t = a.type;
+    const strikeK = f.state === "special" ? (t === "rise" ? poseOr(f, "uppercut", "kick") : "cast")
+      : t === "clow" ? poseOr(f, "sweep", "kick")
+      : t === "upper" ? poseOr(f, "uppercut", "punch")
+      : t === "hpunch" ? poseOr(f, "hpunch", "punch")
+      : t === "heavy" || t === "mkick" ? poseOr(f, "hkick", "kick")
+      : t === "air" ? poseOr(f, "jumpkick", "kick")
+      : f.crouching && (t === "light" || t === "mpunch") ? poseOr(f, "lowpunch", "punch")
+      : POSE_PUNCH.has(t) ? "punch" : POSE_KICK.has(t) ? "kick"
+      : t === "projectile" ? "cast" : null;
     if (a.t < d.startup * 0.65) {                                     // carga: el cuerpo se prepara
-      if (f.crouching || a.type === "air" || a.type === "clow") return f.crouching ? "crouch" : null;
+      if (f.crouching || t === "air" || t === "clow") return f.crouching ? "crouch" : null;
       return strikeK && f.state === "attack" ? "windup" : null;
     }
     if (a.t <= end) return strikeK;
@@ -3272,7 +3283,10 @@ function poseKey(f) {                              // qué cuadro corresponde al
   if (f.crouching || f.state === "crouch") return "crouch";
   if (f.blocking) return "block";
   if (f.state === "jump") return "jump";
-  if (f.state === "walk") return Math.floor((f.walkT || 0) * 13 / Math.PI) % 2 ? "walk" : null;   // paso sí, paso no
+  if (f.state === "walk") {                                           // ciclo de 4 pasos
+    const ph = Math.floor((f.walkT || 0) * 13 / Math.PI) % 4;
+    return ph === 0 ? "walk" : ph === 2 ? poseOr(f, "walk2", "walk") : null;
+  }
   return null;
 }
 function tintCanvas(im, color) {
@@ -3804,7 +3818,9 @@ function drawSpriteFighter(f) {
 
   ctx.save();
   ctx.translate(f.x, f.y);
-  if (f.ko && !hasPose(f, "fall")) { const lie = clamp(f.st * 3, 0, 1); ctx.rotate(-f.facing * lie * Math.PI / 2.2); ctx.translate(0, -6 * s); }
+  const dz = isDizzy(f);
+  if (dz) { /* parado y mareado: sin girar */ }
+  else if (f.ko && !hasPose(f, "fall")) { const lie = clamp(f.st * 3, 0, 1); ctx.rotate(-f.facing * lie * Math.PI / 2.2); ctx.translate(0, -6 * s); }
   else if (f.ko && pk === "hurt") ctx.rotate(-f.facing * f.st * 1.2);   // empieza a caer y ya cae acostado
   ctx.scale(f.facing * s, s);
 
@@ -3905,7 +3921,8 @@ function drawSpriteFighter(f) {
     if (f.crouching && kd !== "dash") sy *= 0.82;
   }
 
-  if (pim && (pk === "crouch" || pk === "sweep" || pk === "block" || pk === "fall")) {   // el dibujo ya está agachado / cubierto
+  if (pk === "dizzy") { rot = Math.sin(t * 3.2) * 0.07; dx = Math.sin(t * 3.2) * 4; dy = 0; sx = 1; sy = 1 + Math.sin(t * 6.4) * 0.015; }
+  if (pim && (pk === "crouch" || pk === "sweep" || pk === "block" || pk === "fall" || pk === "lowpunch")) {   // el dibujo ya está agachado / cubierto
     sx = 1 + (sx - 1) * 0.25; sy = 1 + (sy - 1) * 0.25;
     if (pk === "fall") { dx = 0; dy = 0; rot = 0; }
   }
