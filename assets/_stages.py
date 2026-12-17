@@ -17,6 +17,9 @@ JOBS = {
     "oceano":        "Oceano.jpeg",
     "sparta":        "Sparta.jpeg",
     "flotante":      "Casa Flotante.jpeg",
+    "aldea":         "aldea.png",
+    "templo":        "templo.png",
+    "bosque":        "bosque.png",
 }
 
 W = 1600

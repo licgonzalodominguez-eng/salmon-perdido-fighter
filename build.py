@@ -9,8 +9,8 @@ STAGES_DIR = os.path.join(ROOT, "assets", "stages")
 DIST = os.path.join(ROOT, "dist")
 os.makedirs(DIST, exist_ok=True)
 
-IDS = ["michiloco", "lupita", "bruce", "kai", "atlas", "nocturna", "viper", "yubari", "ratin"]
-STAGE_IDS = ["dojo", "hechiceria", "laberinto", "espejos", "muelle", "oceano", "sparta", "flotante"]
+IDS = ["michiloco", "lupita", "bruce", "kai", "atlas", "nocturna", "viper", "yubari", "ratin", "yamamori", "akuma", "maca"]
+STAGE_IDS = ["dojo", "hechiceria", "laberinto", "espejos", "muelle", "oceano", "sparta", "flotante", "aldea", "templo", "bosque"]
 
 def data_uri(path):
     mime = mimetypes.guess_type(path)[0] or "image/png"

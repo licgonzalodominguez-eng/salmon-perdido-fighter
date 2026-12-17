@@ -69,6 +69,10 @@ def main():
         ff(["-ss", f"{max(0, a - 0.03):.3f}", "-to", f"{b + 0.05:.3f}", "-i", take, tmp])
         clip(tmp, os.path.join(OUT, "a_" + key + ".mp3"), deep); n += 1
         os.remove(tmp)
+    # locutor: nombres de los luchadores que se sumaron después (tomas sueltas en source/audio/ann_extra)
+    for p in sorted(glob.glob(os.path.join(HERE, "source", "audio", "ann_extra", "*.mp3"))):
+        key = os.path.splitext(os.path.basename(p))[0]
+        clip(p, os.path.join(OUT, "a_" + key + ".mp3"), deep); n += 1
     # música: loop sin corte (el final se funde con el principio)
     for p in sorted(glob.glob(os.path.join(RAW, "music_*.mp3"))):
         name = os.path.splitext(os.path.basename(p))[0]

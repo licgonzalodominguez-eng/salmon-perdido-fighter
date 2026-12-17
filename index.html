@@ -379,7 +379,7 @@ const music = {
 /* ---- audio real: locutor, voces, efectos y música generados (assets/audio/*.mp3) ----
    Si un archivo no cargó todavía, se usan los sonidos sintetizados de arriba como respaldo. */
 const VLINES = ["taunt", "kiai1", "kiai2", "special", "pain1", "pain2", "ko", "win", "fatal"];
-const CHAR_IDS = ["michiloco", "lupita", "bruce", "kai", "atlas", "nocturna", "viper", "yubari", "ratin"];
+const CHAR_IDS = ["michiloco", "lupita", "bruce", "kai", "atlas", "nocturna", "viper", "yubari", "ratin", "yamamori", "akuma", "maca"];
 const ANN_KEYS = ["round1", "round2", "round3", "round4", "round5", "final", "fight", "ko", "time", "draw",
   "flawless", "finish_him", "finish_her", "fatality", "choose"]
   .concat(CHAR_IDS.map((c) => "n_" + c), CHAR_IDS.map((c) => "w_" + c));
@@ -470,7 +470,7 @@ const SYN = Object.assign({}, sfx);               // sintetizados (respaldo)
 const HARD = new Set(["heavy", "hpunch", "mkick", "upper", "clow", "dash", "grab", "projectile", "riposte", "teleport", "rise"]);
 const MELEE_SND = { katana: "s_katana", knife: "s_knife", hammer: "s_hammer", whip: "s_whip", bo: "s_staff", staff: "s_staff", nunchaku: "s_nunchaku" };
 const CAST_SND = { bolt: "s_cast_bolt", runebolt: "s_cast_energy", knife: "s_knife", shuriken: "s_cast_shuriken", orb: "s_cast_orb",
-  om: "s_cast_om", katana: "s_katana", energy: "s_cast_energy", wave: "s_quake" };
+  om: "s_cast_om", katana: "s_katana", energy: "s_cast_energy", wave: "s_quake", crescent: "s_katana" };
 Object.assign(sfx, {
   shout(id, prob, big) {
     const now = performance.now();
@@ -739,10 +739,11 @@ function canvasPoint(e) {
   const ox = (r.width - W * k) / 2, oy = (r.height - H * k) / 2;
   return { x: (e.clientX - r.left - ox) / k, y: (e.clientY - r.top - oy) / k };
 }
-function gridHit(p, ox, oy, cell, n) {           // qué casilla de una grilla de 3 columnas se tocó
+const GRID_COLS = 4, SEL_CELL = 118, STG_CELL = 128;   // grillas de 4 columnas (12 luchadores / 11 escenarios + azar)
+function gridHit(p, ox, oy, cell, n) {           // qué casilla de una grilla de 4 columnas se tocó
   const c = Math.floor((p.x - ox) / cell), r = Math.floor((p.y - oy) / cell);
-  if (c < 0 || c > 2 || r < 0 || r * 3 + c >= n) return -1;
-  return r * 3 + c;
+  if (c < 0 || c >= GRID_COLS || r < 0 || r * GRID_COLS + c >= n) return -1;
+  return r * GRID_COLS + c;
 }
 function tapScreen(p) {
   if (game.paused) {
@@ -760,14 +761,14 @@ function tapScreen(p) {
   }
   if (sc === "controls") { game.scene = "title"; sfx.ui(); return true; }
   if (sc === "select") {                           // primer toque marca, segundo toque elige
-    const cell = 118, i = gridHit(p, (W - cell * 3) / 2, 70, cell, 9);
+    const cell = SEL_CELL, i = gridHit(p, (W - cell * GRID_COLS) / 2, 70, cell, ROSTER.length);
     if (i < 0) return true;
     if (game.cur1 === i) pressed["Enter"] = true;
     else { game.cur1 = i; sfx.ui(); }
     return true;
   }
   if (sc === "stageselect") {
-    const cell = 150, i = gridHit(p, (W - cell * 3) / 2, 70, cell, 9);
+    const cell = STG_CELL, i = gridHit(p, (W - cell * GRID_COLS) / 2, 70, cell, STAGES.length + 1);
     if (i < 0) return true;
     if (game.stageCursor === i) pressed["Enter"] = true;
     else { game.stageCursor = i; sfx.ui(); }
@@ -884,6 +885,39 @@ const ROSTER = [
     sp3:{name:"Patada Remolino", kind:"rise", swirl:"#c9ccd6", cost:30},
     sp2:{name:"Campanilla Cegadora", kind:"dash", iframes:true, short:true, cost:28},
     sp:{name:"Shuriken", kind:"projectile", shape:"shuriken", pcolor:"#c9ccd6", speed:620, r:12, dmg:7, cost:30} },
+  { id:"yamamori", name:"Yamamori", tag:"Oso Guardián Ronin",
+    col:{fur:"#5a3a24", fur2:"#7a563a", accent:"#3a2e26", trim:"#c9a46a", eye:"#e2a23c", nose:"#2a1a14"},
+    stats:{hp:132, spd:0.70, pow:1.22, wt:1.48, jump:0.80},
+    // BO: alcance largo y golpes pesados, pero lento (tanque protector)
+    art:{ears:"cat", hat:"none", cape:"none", body:"big", staff:"wood"},
+    th:{name:"Piña de Pino", shape:"orb", pcolor:"#9a7244", speed:300, vy:-320, g:1000, r:15, dmg:10, cd:1.6},
+    mv:{ light:{ startup:0.10, active:0.06, recovery:0.22, dmg:8, reach:[30,104], kb:170, weapon:true },
+         heavy:{ startup:0.23, active:0.09, recovery:0.44, dmg:17, reach:[26,128], kb:330, pop:-110, weapon:true, overhead:true } },
+    sp3:{name:"Raíz de la Montaña", kind:"projectile", shape:"wave", pcolor:"#d9b45a", speed:360, r:18, dmg:13, ground:true, low:true, cost:40},
+    sp2:{name:"Guardia del Oso", kind:"counter", cost:32},
+    sp:{name:"Carga del Oso", kind:"dash", cost:36} },
+  { id:"akuma", name:"Akuma", tag:"Samurái Errante",
+    col:{fur:"#e09a52", fur2:"#f4e2c8", accent:"#2a2226", trim:"#c0283a", eye:"#3a2418", nose:"#1e1a1a"},
+    stats:{hp:106, spd:1.04, pow:1.14, wt:1.05, jump:1.00},
+    // ODACHI: cortes precisos con buen alcance; el jefe final del modo historia
+    art:{ears:"cat", hat:"headband", cape:"none", body:"normal", katana:true, scar:true},
+    th:{name:"Kunai", shape:"knife", pcolor:"#dfe6ef", speed:700, r:9, dmg:6, cd:0.7},
+    mv:{ light:{ startup:0.07, active:0.05, recovery:0.15, dmg:7, reach:[24,84], kb:130, weapon:true },
+         heavy:{ startup:0.15, active:0.08, recovery:0.30, dmg:13, reach:[22,112], kb:270, pop:-80, weapon:true } },
+    sp3:{name:"Ascenso del Dragón", kind:"rise", swirl:"#ff6a8a", cost:34},
+    sp2:{name:"Iaijutsu", kind:"dash", iframes:true, cost:36},
+    sp:{name:"Corte del Cerezo", kind:"projectile", shape:"crescent", pcolor:"#ff4a6a", speed:520, r:20, dmg:13, cost:40} },
+  { id:"maca", name:"Maca", tag:"Mapache Acróbata",
+    col:{fur:"#8a7a6a", fur2:"#d8cfc2", accent:"#5a6a3a", trim:"#c08040", eye:"#8a4a1a", nose:"#1e1a1a"},
+    stats:{hp:94, spd:1.28, pow:0.88, wt:0.82, jump:1.22},
+    // GANCHO: rápida y escurridiza, tira al rival con la soga desde lejos
+    art:{ears:"cat", hat:"headband", cape:"none", body:"normal", tail:"long"},
+    th:{name:"Bellota", shape:"orb", pcolor:"#b07a3a", speed:420, vy:-260, g:900, r:9, dmg:5, cd:0.7},
+    mv:{ light:{ startup:0.05, active:0.04, recovery:0.12, dmg:5, reach:[18,62], stun:0.26, block:0.16, kb:100 },
+         heavy:{ startup:0.11, active:0.07, recovery:0.24, dmg:10, reach:[18,82], kb:220, pop:-60 } },
+    sp3:{name:"Salto Mortal", kind:"rise", swirl:"#d8b070", cost:30},
+    sp2:{name:"Balanceo de Soga", kind:"dash", iframes:true, short:true, cost:30},
+    sp:{name:"Gancho Garfio", kind:"rope", cost:36} },
 ];
 const byId = (id) => ROSTER.find((r) => r.id === id);
 
@@ -1010,7 +1044,7 @@ class Fighter {
     const k = a.type;
     if (k === "projectile" || k === "counter") return null;
     if (a.t < a.def.startup || a.t > a.def.startup + a.def.active) return null;
-    if (a.hasHit && !a.def.rope && this.sp.multi !== true) return null;
+    if (a.hasHit && this.sp.multi !== true) return null;           // la soga también pega una sola vez (antes pegaba en cada cuadro)
     if ((a.type === "dash" || a.type === "rise") && this.sp.multi && a.hitCount >= 2) return null;
     const d = a.def, f = this.facing, s = this.scale;
     let x0 = this.x + f * d.reach[0] * s;
@@ -1444,9 +1478,9 @@ const game = {
   paused: false,
   sceneT: 0,
 };
-const STAGES = ["dojo", "hechiceria", "laberinto", "espejos", "muelle", "oceano", "sparta", "flotante"];
-const STAGE_FLOOR = { dojo:0.80, hechiceria:0.82, laberinto:0.80, espejos:0.74, muelle:0.72, oceano:0.82, sparta:0.88, flotante:0.80 };
-const STAGE_NAME = { dojo:"Dojo", hechiceria:"Escuela de Hechicería", laberinto:"Laberinto", espejos:"Sala de Espejos", muelle:"Muelle", oceano:"Océano", sparta:"Ruinas de Esparta", flotante:"Isla Flotante" };
+const STAGES = ["dojo", "hechiceria", "laberinto", "espejos", "muelle", "oceano", "sparta", "flotante", "aldea", "templo", "bosque"];
+const STAGE_FLOOR = { dojo:0.80, hechiceria:0.82, laberinto:0.80, espejos:0.74, muelle:0.72, oceano:0.82, sparta:0.88, flotante:0.80, aldea:0.80, templo:0.80, bosque:0.84 };
+const STAGE_NAME = { dojo:"Dojo", hechiceria:"Escuela de Hechicería", laberinto:"Laberinto", espejos:"Sala de Espejos", muelle:"Muelle", oceano:"Océano", sparta:"Ruinas de Esparta", flotante:"Isla Flotante", aldea:"Aldea de los Cerezos", templo:"Templo del Bambú", bosque:"Bosque del Guardián" };
 const STAGE_IMG = {};
 (function preloadStages() {
   for (const id of STAGES) {
@@ -1471,9 +1505,10 @@ function updateStageSelect() {
   music.menu();
   if (pressed["Escape"] || pressed["Backspace"]) { game.scene = "select"; resetSelect(); return; }
   const move = (dx, dy) => {
-    let c = game.stageCursor % 3, r = (game.stageCursor / 3) | 0;
-    c = clamp(c + dx, 0, 2); r = clamp(r + dy, 0, 2);
-    game.stageCursor = clamp(r * 3 + c, 0, 8); sfx.ui();
+    let c = game.stageCursor % GRID_COLS, r = (game.stageCursor / GRID_COLS) | 0;
+    const n = STAGES.length + 1, rows = Math.ceil(n / GRID_COLS);
+    c = clamp(c + dx, 0, GRID_COLS - 1); r = clamp(r + dy, 0, rows - 1);
+    game.stageCursor = clamp(r * GRID_COLS + c, 0, n - 1); sfx.ui();
   };
   if (pressed[MAP1.left] || pressed[MAP2.left]) move(-1, 0);
   if (pressed[MAP1.right] || pressed[MAP2.right]) move(1, 0);
@@ -1492,9 +1527,9 @@ function drawStageSelect() {
   ctx.textAlign = "center"; ctx.fillStyle = "#eef2ff"; ctx.font = "bold 22px monospace";
   ctx.fillText("ELIGE ESCENARIO", W / 2, 44);
 
-  const cell = 150, gw = cell * 3, ox = (W - gw) / 2, oy = 70;
-  for (let i = 0; i < 9; i++) {
-    const x = ox + (i % 3) * cell, y = oy + ((i / 3) | 0) * cell;
+  const cell = STG_CELL, gw = cell * GRID_COLS, ox = (W - gw) / 2, oy = 70, n = STAGES.length + 1;
+  for (let i = 0; i < n; i++) {
+    const x = ox + (i % GRID_COLS) * cell, y = oy + ((i / GRID_COLS) | 0) * cell;
     ctx.save();
     ctx.beginPath(); roundRect(x + 5, y + 5, cell - 10, cell - 10, 8); ctx.clip();
     if (i === 0) {
@@ -1517,7 +1552,7 @@ function drawStageSelect() {
     }
   }
   ctx.fillStyle = "#6b7699"; ctx.font = "12px monospace";
-  ctx.fillText(IS_TOUCH ? "tocá un escenario · tocalo otra vez para pelear · ☰ para volver" : "mover con la cruceta · confirmar · ESC para volver", W / 2, oy + 3 * cell + 26);
+  ctx.fillText(IS_TOUCH ? "tocá un escenario · tocalo otra vez para pelear · ☰ para volver" : "mover con la cruceta · confirmar · ESC para volver", W / 2, oy + Math.ceil(n / GRID_COLS) * cell + 26);
   ctx.textAlign = "left";
 }
 function beginRound() {
@@ -1655,7 +1690,7 @@ function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
    Cada personaje tiene su propia secuencia (tono caricatura). Mientras dura, los dos luchadores
    se dibujan con un "override" (f.fo) que dice qué imagen y transformación usar, y los pedazos
    del perdedor (piedra, rebanadas, ceniza) son "debris" sacados de su propia imagen. */
-const FATAL_EXTRA = ["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full"];
+const FATAL_EXTRA = ["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe"];
 let debris = [];
 let FAT = null;                                    // fatality en curso
 const c01 = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
@@ -1676,6 +1711,7 @@ function drawFo(f) {
   const s = f.scale, k = fatScaleK(f), flipImg = f.char.art.flip ? -1 : 1;
   const face = o.facing || f.facing;
   ctx.save();
+  if (o.clipGround) { ctx.beginPath(); ctx.rect(-W, -H, W * 3, H + GROUND + 2); ctx.clip(); }   // se hunde en el piso
   ctx.translate(f.x + (o.dx || 0), f.y + (o.dy || 0));
   if (o.rot) { ctx.translate(0, -(o.pivot || 0) * s); ctx.rotate(o.rot); ctx.translate(0, (o.pivot || 0) * s); }
   ctx.scale(face * s * (o.sx == null ? 1 : o.sx), s * (o.sy == null ? 1 : o.sy));
@@ -2036,6 +2072,150 @@ const FATALS = {
       breakFighter(L, "burnt", "crumble", { cols: 12, rows: 18 });
       L.fo.hide = true; sfx.f("f_crumble", 1); puff(L.x, GROUND - 30, "#4a4440", 10);
     });
+  } },
+
+  yamamori: { end: 5.6, fat: 3.5, run(F, dt) {              // "A dormir": lo planta en la tierra a bastonazos suaves... y brota un arbolito
+    const { W, L, t } = F;
+    if (!F.arr) { if (walkTo(F, W, L.x - W.facing * 46, 170, dt) || t > 1.0) { F.arr = 1; W.fo.dy = 0; } }
+    const hits = [1.4, 2.0, 2.6];
+    let ph = "base";
+    if (t >= 1.05 && t < 2.95) { const k = (t - 1.05) % 0.6; ph = k < 0.33 ? "bonk" : "cast"; }
+    W.fo.layers = [[ph, 1]];
+    L.fo.layers = [["hurt", 1]];
+    L.fo.clipGround = true;
+    const depthH = SPRITE_H * L.scale * 1.08;
+    let depth = 0, squash = 1;
+    hits.forEach((h, i) => {
+      depth = Math.max(depth, depthH * [0.3, 0.62, 1.0][i] * easeIO(c01(t, h, h + 0.12)));
+      if (t >= h && t < h + 0.18) squash = 0.86 + 0.14 * c01(t, h, h + 0.18);
+      at(F, h, "h" + i, () => {
+        sfx.heavy(); if (i === 0) sfx.f("f_ding", 1);
+        game.shake = 7 + i * 3; puff(L.x, GROUND - 6, "#7a5a3a", 6 + i * 2);
+        sparkBurst(head(L).x, head(L).y + depthH * [0.3, 0.62, 1][i] * 0.8, "#ffe08a", 8);
+      });
+    });
+    L.fo.dy = depth; L.fo.sy = squash; L.fo.sx = 2 - squash;
+    at(F, 2.75, "gone", () => { L.fo.hide = true; });
+    at(F, 2.9, "v", () => fatSay(F, "fatal"));
+    F.sprout = c01(t, 3.1, 3.8);
+    at(F, 3.1, "sp", () => sfx.f("f_twinkle", 0.8));
+  }, draw(F) {
+    const { L, t } = F;
+    if (t > 1.4) {                                  // montoncito de tierra removida
+      ctx.fillStyle = "#5a4430";
+      ctx.beginPath(); ctx.ellipse(L.x, GROUND + 2, 42 * L.scale * 0.9, 8, 0, Math.PI, 0); ctx.fill();
+    }
+    if (F.sprout > 0) {                             // brota un arbolito donde estaba
+      const s = easeIO(F.sprout), x = L.x, y = GROUND - 4;
+      ctx.strokeStyle = "#5a7a2a"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 6, y - 22 * s, x, y - 44 * s); ctx.stroke();
+      ctx.fillStyle = "#7ac24a";
+      for (const [dx, dy, r] of [[-12, -38, 1], [12, -44, -1], [0, -52, 0]]) {
+        ctx.save(); ctx.translate(x + dx * s, y + dy * s); ctx.rotate(r * 0.6);
+        ctx.beginPath(); ctx.ellipse(0, 0, 11 * s, 6 * s, 0, 0, 7); ctx.fill(); ctx.restore();
+      }
+      if (F.sprout >= 1) {                         // Zzz: está dormido, no muerto
+        ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = "bold 16px monospace"; ctx.textAlign = "center";
+        for (let i = 0; i < 3; i++) {
+          const k = ((t * 0.6 + i / 3) % 1);
+          ctx.globalAlpha = Math.sin(k * Math.PI);
+          ctx.fillText("Z", x + 14 + k * 26, y - 60 - k * 46);
+        }
+        ctx.globalAlpha = 1; ctx.textAlign = "left";
+      }
+    }
+  } },
+
+  akuma: { end: 4.8, fat: 2.7, run(F, dt) {                // "Hanami": un solo corte, envaina... y el rival se deshace en pétalos
+    const { W, L, t } = F;
+    W.fo.layers = [[t < 0.45 ? "base" : t < 1.1 ? "cast" : "sheathe", 1]];
+    W.fo.dx = t >= 0.45 && t < 1.1 ? W.facing * 26 * Math.sin(c01(t, 0.45, 1.1) * Math.PI) : 0;
+    L.fo.layers = [["hurt", 1]];
+    L.fo.dx = t > 0.7 && t < 2.3 ? Math.sin(t * 70) * 1.2 : 0;
+    at(F, 0.6, "cut", () => { sfx.f("f_slashes", 1); F.flash = 0.7; game.shake = 6; sparkBurst(chest(L).x, chest(L).y, "#ff6a8a", 14); });
+    at(F, 1.2, "v", () => fatSay(F, "fatal"));
+    at(F, 2.0, "sh", () => sfx.f("f_sheathe", 1));
+    at(F, 2.3, "bloom", () => {
+      const n0 = debris.length;
+      breakFighter(L, "hurt", "ash", { cols: 12, rows: 18, wind: W.facing, spread: 0.6 });
+      for (let i = n0; i < debris.length; i++) debris[i].ashCol = Math.random() < 0.5 ? "#ffb7c9" : "#ff8fb0";
+      L.fo.hide = true; sfx.f("f_twinkle", 1);
+      for (let i = 0; i < 60; i++) particles.push({ x: L.x + rnd(-40, 40), y: L.y - rnd(10, SPRITE_H * L.scale), vx: W.facing * rnd(40, 160), vy: rnd(-90, 10),
+        r: rnd(3, 7), life: 1.6, max: 1.6, kind: "glow", color: ["#ffd3dd", "#ff9fbc", "#fff1f4"][i % 3] });
+    });
+  }, draw(F) {
+    const { W, L, t } = F;
+    const c = chest(L);
+    if (t > 0.55 && t < 1.2) {                      // el corte: media luna carmesí
+      const a = 1 - c01(t, 0.6, 1.2);
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a;
+      ctx.strokeStyle = "#ff4a6a"; ctx.lineWidth = 14; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.arc(c.x - W.facing * 40, c.y, 120, -0.9, 0.9); ctx.stroke();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(c.x - W.facing * 40, c.y, 120, -0.8, 0.8); ctx.stroke();
+      ctx.restore();
+    }
+    if (t > 0.7 && t < 2.3) {                       // la línea del corte queda brillando en el rival
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.5 + 0.5 * c01(t, 1.6, 2.3);
+      ctx.strokeStyle = "#ffd0dc"; ctx.lineWidth = 2 + 2 * c01(t, 1.8, 2.3);
+      ctx.beginPath(); ctx.moveTo(c.x - 40, c.y + 30); ctx.lineTo(c.x + 40, c.y - 30); ctx.stroke();
+      ctx.restore();
+    }
+  } },
+
+  maca: { end: 5.4, fat: 3.6, run(F, dt) {                 // "Envuelto y con moñito": lo ata como regalo y lo manda a volar con el gancho
+    const { W, L, t } = F;
+    W.fo.layers = [[t < 0.3 ? "base" : t < 1.9 ? "cast" : "hookup", 1]];
+    L.fo.layers = [["hurt", 1]];
+    at(F, 0.3, "w1", () => sfx.whip());
+    at(F, 0.8, "w2", () => sfx.whip());
+    at(F, 1.2, "w3", () => sfx.whip());
+    F.wrap = c01(t, 0.35, 1.5);
+    at(F, 1.6, "bow", () => { sfx.f("f_ding", 1); sparkBurst(head(L).x, head(L).y, "#ff4a5a", 10); });
+    at(F, 1.7, "v", () => fatSay(F, "fatal"));
+    at(F, 2.2, "yank", () => { sfx.f("f_pop", 1); game.shake = 6; puff(L.x, GROUND - 10, "#c9c2b8", 8); });
+    const up = t > 2.2 ? Math.pow(t - 2.2, 2) * 900 + (t - 2.2) * 200 : 0;
+    L.fo.dy = -up;
+    L.fo.rot = t > 2.2 ? (t - 2.2) * 5 * W.facing : 0; L.fo.pivot = SPRITE_H * 0.5;
+    if (up > H + 200) L.fo.hide = true;
+    at(F, 3.4, "tw", () => sfx.f("f_twinkle", 1));
+    F.star = c01(t, 3.4, 4.4);
+  }, draw(F) {
+    const { W, L, t } = F;
+    const s = L.scale, top = L.y + (L.fo.dy || 0) - SPRITE_H * s, bot = L.y + (L.fo.dy || 0) - 6 * s;
+    if (F.wrap > 0 && !L.fo.hide) {                 // soga enrollada (sube en espiral)
+      const n = 7, w = 32 * s;
+      ctx.save();
+      if (L.fo.rot) { const py = L.y + (L.fo.dy || 0) - (L.fo.pivot || 0) * s; ctx.translate(L.x, py); ctx.rotate(L.fo.rot); ctx.translate(-L.x, -py); }
+      ctx.strokeStyle = "#b98a4a"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      for (let i = 0; i < n; i++) {
+        const k = c01(F.wrap * n - i, 0, 1); if (k <= 0) break;
+        const y = bot - (bot - top) * (0.12 + 0.76 * i / (n - 1));
+        ctx.beginPath(); ctx.ellipse(L.x, y, w, 7 * s, -0.12, 0, Math.PI * 2 * k); ctx.stroke();
+      }
+      if (t >= 1.6) {                               // moño rojo arriba de la cabeza
+        const bx = L.x, by = top - 4, k = easeIO(c01(t, 1.6, 1.8));
+        ctx.fillStyle = "#e8283a";
+        ctx.beginPath(); ctx.ellipse(bx - 12 * k, by, 12 * k, 8 * k, -0.4, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(bx + 12 * k, by, 12 * k, 8 * k, 0.4, 0, 7); ctx.fill();
+        ctx.fillStyle = "#b01020"; ctx.beginPath(); ctx.arc(bx, by, 5 * k, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (t > 1.9 && t < 3.4 && !L.fo.hide) {         // la soga del gancho: de la mano de Maca hasta el paquete
+      const hx = W.x + W.facing * 18 * W.scale, hy = W.y - SPRITE_H * 0.95 * W.scale;
+      ctx.strokeStyle = "#8a6a3a"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(L.x, top); ctx.stroke();
+    }
+    if (F.star > 0 && F.star < 1) {                 // brillito en el cielo, como en los dibujitos
+      const k = Math.sin(F.star * Math.PI), x = L.x + W.facing * 60, y = 60;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(F.star * 3);
+      ctx.fillStyle = "#ffffff"; ctx.globalAlpha = k;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) { const r = i % 2 ? 4 * k : 16 * k, a = i * Math.PI / 4; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    }
   } },
 };
 const W_EDGE = (d) => (d > 0 ? W - 90 : 90);
@@ -2471,9 +2651,10 @@ function resetSelect() {
 
 /* ---- select ---- */
 function moveCur(cur, dx, dy) {
-  let c = cur % 3, r = (cur / 3) | 0;
-  c = clamp(c + dx, 0, 2); r = clamp(r + dy, 0, 2);
-  return r * 3 + c;
+  let c = cur % GRID_COLS, r = (cur / GRID_COLS) | 0;
+  const rows = Math.ceil(ROSTER.length / GRID_COLS);
+  c = clamp(c + dx, 0, GRID_COLS - 1); r = clamp(r + dy, 0, rows - 1);
+  return clamp(r * GRID_COLS + c, 0, ROSTER.length - 1);
 }
 function updateSelect() {
   music.menu();
@@ -2687,6 +2868,21 @@ function drawProjectile(p) {
     ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 7); ctx.fill();
     ctx.fillStyle = "#eafcff"; ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
     ctx.fillText("ᛝ", 0, 4);
+  } else if (p.shape === "crescent") {          // corte del cerezo de Akuma: media luna carmesí con pétalos
+    const fl = 0.85 + 0.15 * Math.sin(p.spin * 9);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = p.color; ctx.lineCap = "round";
+    ctx.globalAlpha = 0.45 * fl; ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(-p.r * 0.9, 0, p.r * 1.6, -1.1, 1.1); ctx.stroke();
+    ctx.globalAlpha = fl; ctx.lineWidth = 5; ctx.strokeStyle = "#ffe0e8";
+    ctx.beginPath(); ctx.arc(-p.r * 0.9, 0, p.r * 1.6, -1.0, 1.0); ctx.stroke();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "#ffc0d0";
+    for (let i = 0; i < 4; i++) {
+      const a = p.spin * 2 + i * 1.6, rr = p.r * (0.6 + (i % 2) * 0.5);
+      ctx.beginPath(); ctx.ellipse(-p.r - Math.cos(a) * rr, Math.sin(a) * rr, 3.5, 2, a, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   } else if (p.shape === "knife") {             // cuchillo de Viper
     ctx.fillStyle = "#6b5230";
     ctx.fillRect(-16, -2, 9, 4);                // mango
@@ -2781,6 +2977,9 @@ const STAGE_FX = {
   muelle:     { rays: { x: 0.72, col: "255,236,200", n: 3, tilt: -0.35, a: 0.08 }, shimmer: { y: 0.60, col: "255,245,220" }, motes: [{ k: "gull", n: 3, col: ["#f4f4f4"] }, { k: "mote", n: 8, col: ["#fff3d0"] }] },
   oceano:     { rays: { x: 0.5, col: "140,220,255", n: 5, tilt: 0.12, a: 0.09 }, caustic: { col: "150,240,255", a: 0.07 }, motes: [{ k: "bubble", n: 22, col: ["#d6f7ff"] }, { k: "mote", n: 12, col: ["#9fe8ff"] }] },
   sparta:     { haze: { col: "255,200,130", a: 0.08 }, motes: [{ k: "dust", n: 24, col: ["#e9c58f", "#d8ad72"] }, { k: "ember", n: 8, col: ["#ffb35a", "#ffd08a"] }] },
+  aldea:      { rays: { x: 0.35, col: "255,236,220", n: 3, tilt: 0.3, a: 0.07 }, motes: [{ k: "petal", n: 26, col: ["#ffd3dd", "#f6b3c6", "#fff1f4"] }] },
+  templo:     { rays: { x: 0.5, col: "255,200,130", n: 5, tilt: 0.1, a: 0.10 }, haze: { col: "255,190,120", a: 0.06 }, motes: [{ k: "leaf", n: 12, col: ["#9fd47a", "#c8e88a"] }, { k: "mote", n: 10, col: ["#ffe2a8"] }] },
+  bosque:     { rays: { x: 0.55, col: "220,255,200", n: 4, tilt: 0.2, a: 0.08 }, motes: [{ k: "mote", n: 22, col: ["#d8ff8a", "#a8ff9a"] }, { k: "leaf", n: 8, col: ["#7fae5a", "#a8c870"] }, { k: "mist", n: 4, col: ["#ffffff"] }] },
   flotante:   { rays: { x: 0.2, col: "255,230,190", n: 3, tilt: 0.4, a: 0.08 }, motes: [{ k: "mist", n: 5, col: ["#ffffff"] }, { k: "leaf", n: 10, col: ["#9fd47a", "#c8e88a", "#f3e6a0"] }, { k: "gull", n: 2, col: ["#3a3f4a"] }] },
 };
 const AMB = { id: null, list: [], lastT: 0 };
@@ -3024,7 +3223,7 @@ function buildHand(id, im) {
    Si un personaje no tiene una pose, se usa su sprite base deformado como antes. */
 const POSE_TYPES = ["punch", "kick", "hurt", "cast"];
 const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"]).map((p) => r.id + "_" + p))   // los 9 x 6
-  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full"]);       // poses de fatality
+  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe"]);       // poses de fatality
 const POSE_IMG = {};
 (function preloadPoses() {
   for (const key of POSES_AVAILABLE) {
@@ -3067,6 +3266,7 @@ const SPRITE_H = 118; // altura del sprite en unidades locales (antes de f.scale
 const SPECIES = {
   michiloco: "cat", lupita: "cat", bruce: "cat", kai: "cat", yubari: "cat",
   nocturna: "bigcat", atlas: "axolotl", viper: "snake", ratin: "mouse",
+  yamamori: "bigcat", akuma: "cat", maca: "cat",
 };
 
 // "voz" balbuceada de cada quien (base Hz, forma de onda, ritmo ms, vibrato)
@@ -3080,6 +3280,9 @@ const VOICE = {
   viper:     { hz: 270, type: "sawtooth", rate: 90,  wob: 0.20 },
   yubari:    { hz: 250, type: "sine",     rate: 150, wob: 0.06 },
   ratin:     { hz: 720, type: "square",   rate: 62,  wob: 0.16 },
+  yamamori:  { hz: 190, type: "sine",     rate: 160, wob: 0.08 },
+  akuma:     { hz: 300, type: "sawtooth", rate: 105, wob: 0.06 },
+  maca:      { hz: 560, type: "triangle", rate: 75,  wob: 0.14 },
 };
 
 // frase de cada quien antes de pelear
@@ -3093,11 +3296,14 @@ const TAUNT = {
   viper:     "No vas a ver de dónde viene el golpe.",
   yubari:    "La paciencia también sabe golpear.",
   ratin:     "Chiquito, sí. Fácil, no.",
+  yamamori:  "No vine a lastimarte. Pero no voy a dejar que pases.",
+  akuma:     "Desenvainá con honor. Yo ya lo hice.",
+  maca:      "¿Eso es todo? Mi abuela trepa más rápido.",
 };
 
 /* ============================================================ MODO HISTORIA */
 const STORY_PROLOGUE = [
-  "El Salmón Perdido, el pez dorado que mantiene en equilibrio a los nueve reinos, desapareció una noche sin luna.",
+  "El Salmón Perdido, el pez dorado que mantiene en equilibrio a todos los reinos, desapareció una noche sin luna.",
   "Desde entonces el mar se apaga, la magia falla y las sombras crecen.",
   "Se convocó al Gran Torneo: quien llegue a la final y la gane sabrá dónde está el Salmón.",
 ];
@@ -3121,13 +3327,20 @@ const STORY = {
                end: "El Maestro Yubari devolvió el Salmón al océano y se sentó a meditar en la orilla. Dicen que todavía está ahí, sonriendo." },
   ratin:     { why: "Nadie apuesta por el más chiquito. Mejor: así nadie me ve venir.",
                end: "Ratín levantó el trofeo, que era tres veces más grande que él. Desde ese día, en todos los reinos, el picante se sirve en su honor." },
+  yamamori:  { why: "Cuido este bosque desde antes de que nacieran tus abuelos. El Salmón no se pierde solo: alguien lo sacó del agua. Lo voy a traer de vuelta… sin lastimar a nadie, si puedo.",
+               end: "Yamamori llevó el Salmón en brazos hasta el río, como se lleva a un cachorro dormido. Después se sentó bajo su árbol. El bosque volvió a respirar." },
+  akuma:     { why: "Mi señor me confió el Salmón y lo perdí. Un samurái sin honor no tiene nombre. Voy a recuperar las dos cosas.",
+               end: "Akuma se arrodilló ante el templo y devolvió el Salmón. Al levantarse, los cerezos florecieron todos a la vez. Su honor estaba limpio." },
+  maca:      { why: "¿Un tesoro dorado perdido, un torneo y un mapa con una X? Por favor. Esto es para mí.",
+               end: "Maca encontró el Salmón colgada de su gancho, cabeza abajo, en lo alto del templo. Lo devolvió… pero se quedó con el mapa, la soga y una sonrisa." },
 };
 // rival personal de cada uno (aparece en la primera pelea de la final)
 const STORY_RIVAL = { michiloco: "lupita", lupita: "nocturna", bruce: "viper", kai: "yubari", atlas: "ratin",
-                      nocturna: "lupita", viper: "bruce", yubari: "kai", ratin: "atlas" };
+                      nocturna: "lupita", viper: "bruce", yubari: "kai", ratin: "atlas",
+                      yamamori: "akuma", akuma: "yamamori", maca: "bruce" };
 const STORY_BOSSES = ["akuma", "nocturna", "viper"];            // jefe final: el primero que exista y no seas vos
 const STORY_STEPS = ["PELEA 1", "PELEA 2", "PELEA 3", "PELEA 4", "SEMIFINAL · 1ª", "SEMIFINAL · 2ª", "FINAL · 1ª", "FINAL · 2ª"];
-const STORY_FINAL_STAGE = ["flotante"];
+const STORY_FINAL_STAGE = ["templo", "flotante"];
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 function storyStart(pickId) {
@@ -3319,6 +3532,7 @@ function drawStoryEnd() {
 const MELEE_WEAPON = {
   nocturna: "staff", lupita: "staff", atlas: "hammer", kai: "katana",
   ratin: "nunchaku", viper: "knife", yubari: "bo", bruce: "whip",
+  yamamori: "bo", akuma: "katana",
 };
 const WEAPON_STYLE = {
   staff: "thrust", bo: "thrust", knife: "thrust",
@@ -3774,8 +3988,16 @@ function drawFighterFx(f) {
       ctx.beginPath(); ctx.moveTo(26 * s, -60 * s);
       ctx.quadraticCurveTo(90 * s, -72 * s + Math.sin(prog * 6) * 10, (36 + 210 * prog) * s, -56 * s);
       ctx.stroke();
-      ctx.fillStyle = "#8a6a3a";
-      ctx.beginPath(); ctx.arc((36 + 210 * prog) * s, -56 * s, 5, 0, 7); ctx.fill();
+      if (f.char.id === "maca") {                    // garfio de metal en la punta
+        const hx = (36 + 210 * prog) * s, hy = -56 * s;
+        ctx.strokeStyle = "#c9ccd6"; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(hx - 4, hy); ctx.lineTo(hx + 8, hy); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx + 4, hy - 5, 6, 0.2, 2.2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx + 4, hy + 5, 6, -2.2, -0.2); ctx.stroke();
+      } else {
+        ctx.fillStyle = "#8a6a3a";
+        ctx.beginPath(); ctx.arc((36 + 210 * prog) * s, -56 * s, 5, 0, 7); ctx.fill();
+      }
     }
   }
   if (f.countering) {
@@ -4372,10 +4594,9 @@ function drawSelect() {
   if (game.mode === 1) title = game.storySel ? "MODO HISTORIA — ELIGE TU LUCHADOR" : game.selPick === 0 ? "JUGADOR 1 — ELIGE TU LUCHADOR" : "ELIGE AL RIVAL";
   ctx.fillText(title, W / 2, 40);
 
-  const gx = W / 2 - 3 * 96 / 1 + 0; // compute grid
-  const cell = 118, gw = cell * 3, ox = (W - gw) / 2, oy = 70;
-  for (let i = 0; i < 9; i++) {
-    const cxp = ox + (i % 3) * cell, cyp = oy + ((i / 3) | 0) * cell;
+  const cell = SEL_CELL, gw = cell * GRID_COLS, ox = (W - gw) / 2, oy = 70;
+  for (let i = 0; i < ROSTER.length; i++) {
+    const cxp = ox + (i % GRID_COLS) * cell, cyp = oy + ((i / GRID_COLS) | 0) * cell;
     ctx.fillStyle = "#0e1424"; roundRect(cxp + 4, cyp + 4, cell - 8, cell - 8, 10); ctx.fill();
     // mini fighter
     ctx.save();
