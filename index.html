@@ -363,14 +363,16 @@ const music = {
 
 /* ---- audio real: locutor, voces, efectos y música generados (assets/audio/*.mp3) ----
    Si un archivo no cargó todavía, se usan los sonidos sintetizados de arriba como respaldo. */
-const VLINES = ["taunt", "kiai1", "kiai2", "special", "pain1", "pain2", "ko", "win"];
+const VLINES = ["taunt", "kiai1", "kiai2", "special", "pain1", "pain2", "ko", "win", "fatal"];
 const CHAR_IDS = ["michiloco", "lupita", "bruce", "kai", "atlas", "nocturna", "viper", "yubari", "ratin"];
 const ANN_KEYS = ["round1", "round2", "round3", "round4", "round5", "final", "fight", "ko", "time", "draw",
   "flawless", "finish_him", "finish_her", "fatality", "choose"]
   .concat(CHAR_IDS.map((c) => "n_" + c), CHAR_IDS.map((c) => "w_" + c));
 const SFX_KEYS = ["whoosh_l", "whoosh_h", "hit_l", "hit_m", "hit_h", "block", "jump", "land", "ui_move", "ui_ok",
   "katana", "knife", "hammer", "whip", "staff", "nunchaku", "cast_energy", "cast_bolt", "cast_orb", "cast_shuriken",
-  "cast_om", "quake", "teleport", "rise", "proj_hit", "boost", "counter", "heal", "gong", "ko_boom", "fall", "fatality"];
+  "cast_om", "quake", "teleport", "rise", "proj_hit", "boost", "counter", "heal", "gong", "ko_boom", "fall", "fatality",
+  "f_beam", "f_petrify", "f_shatter", "f_shrink", "f_pop", "f_twinkle", "f_sheathe", "f_slashes", "f_hug", "f_gulp",
+  "f_ding", "f_crumble", "f_bite", "f_fire"];
 const AUDIO_NAMES = SFX_KEYS.map((k) => "s_" + k)
   .concat(ANN_KEYS.map((k) => "a_" + k), CHAR_IDS.flatMap((c) => VLINES.map((l) => "v_" + c + "_" + l)),
     ["music_menu", "music_battle"]);
@@ -487,6 +489,7 @@ Object.assign(sfx, {
   heal() { smp("s_heal", 0.7) || SYN.heal(); },
   gong() { smp("s_gong", 0.75) || SYN.round(); },
   fatal() { smp("s_fatality", 1); },
+  f(n, v = 1) { smp("s_" + n, v, vary(0.02)); },
   ko() { if (smp("s_ko_boom", 1)) smp("s_fall", 0.8, 1, 0.45); else SYN.ko(); },
   ui() { smp("s_ui_move", 0.5, vary(0.03)) || SYN.ui(); },
   round() { smp("s_ui_ok", 0.7) || SYN.round(); },
@@ -1433,7 +1436,7 @@ function beginRound() {
   const finalR = game.wins[0] >= WINS_NEEDED - 1 && game.wins[1] >= WINS_NEEDED - 1;
   ann.say(finalR ? "Final round" : "Round " + game.round, [finalR ? "final" : "round" + Math.min(5, game.round)]);
   game.scene = "fight";
-  projectiles = []; particles = [];
+  projectiles = []; particles = []; debris = []; FAT = null;
   sfx.gong();
   music.start();
 }
@@ -1549,6 +1552,419 @@ function applyHit(attacker, victim, d, kind, isRope) {
 }
 function dist(a, b) { return Math.abs(a.x - b.x); }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+/* ============================================================ FATALITIES
+   Cada personaje tiene su propia secuencia (tono caricatura). Mientras dura, los dos luchadores
+   se dibujan con un "override" (f.fo) que dice qué imagen y transformación usar, y los pedazos
+   del perdedor (piedra, rebanadas, ceniza) son "debris" sacados de su propia imagen. */
+const FATAL_EXTRA = ["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full"];
+let debris = [];
+let FAT = null;                                    // fatality en curso
+const c01 = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const easeIO = (x) => x * x * (3 - 2 * x);
+const lerp = (a, b, k) => a + (b - a) * k;
+
+function fatImg(f, key) {                         // imagen de un personaje: base, pose o variante
+  const id = f.char.id;
+  if (!key || key === "base") return SPRITES[id];
+  return POSE_IMG[id + "_" + key] || POSE_IMG[key] || SPRITES[id];
+}
+function fatScaleK(f) { return SPRITE_H / SPRITES[f.char.id].height; }
+
+/* ---- dibujo de un luchador durante la fatality ---- */
+function drawFo(f) {
+  const o = f.fo;
+  if (o.hide) return;
+  const s = f.scale, k = fatScaleK(f), flipImg = f.char.art.flip ? -1 : 1;
+  const face = o.facing || f.facing;
+  ctx.save();
+  ctx.translate(f.x + (o.dx || 0), f.y + (o.dy || 0));
+  if (o.rot) { ctx.translate(0, -(o.pivot || 0) * s); ctx.rotate(o.rot); ctx.translate(0, (o.pivot || 0) * s); }
+  ctx.scale(face * s * (o.sx == null ? 1 : o.sx), s * (o.sy == null ? 1 : o.sy));
+  ctx.scale(flipImg, 1);
+  const base = o.alpha == null ? 1 : o.alpha;
+  for (const [key, a] of o.layers || [["base", 1]]) {
+    if (a <= 0.001) continue;
+    const im = fatImg(f, key), w = im.width * k, h = im.height * k;
+    ctx.globalAlpha = a * base;
+    ctx.drawImage(im, -w / 2, -h, w, h);
+    if (o.tint && o.tint[1] > 0) {                 // color encima (rojo de picante, flash, sombra)
+      ctx.globalAlpha = a * base * o.tint[1];
+      ctx.drawImage(tintedSprite(f.char.id + "_" + key, im, o.tint[0]), -w / 2, -h, w, h);
+    }
+  }
+  ctx.restore();
+}
+
+/* ---- pedazos: rompe la imagen actual del luchador en una grilla ---- */
+const TILE_CACHE = {};
+function tileMask(im, cols, rows) {
+  const key = (im.src || im.width + "x" + im.height + Math.random()) + cols + "x" + rows;
+  if (TILE_CACHE[key]) return TILE_CACHE[key];
+  const c = document.createElement("canvas"); c.width = cols * 4; c.height = rows * 4;
+  const g = c.getContext("2d"); g.drawImage(im, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height).data, m = [];
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+    let n = 0;
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (d[((r * 4 + y) * c.width + q * 4 + x) * 4 + 3] > 40) n++;
+    m.push(n >= 2);
+  }
+  return (TILE_CACHE[key] = m);
+}
+function breakFighter(f, key, mode, opt = {}) {
+  const im = opt.im || fatImg(f, key), s = f.scale, k = fatScaleK(f) * s;
+  const cols = opt.cols || 8, rows = opt.rows || 11, tw = im.width / cols, th = im.height / rows;
+  const mir = (f.fo && f.fo.facing || f.facing) * (f.char.art.flip ? -1 : 1);
+  const mask = tileMask(im, cols, rows);
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+    if (!mask[r * cols + q]) continue;
+    const u = q * tw, v = r * th;
+    const lx = (u + tw / 2 - im.width / 2) * k, ly = (v + th / 2 - im.height) * k;
+    const p = { im, u, v, tw, th, k, mir, x: f.x + mir * lx, y: f.y + ly, rot: 0, va: 0, life: 0, mode, delay: 0, a: 1 };
+    if (mode === "shatter") {
+      p.vx = lx * mir * 4 + rnd(-140, 140) + (opt.push || 0); p.vy = rnd(-620, -180) + ly * 1.2; p.va = rnd(-9, 9); p.max = rnd(2.2, 3);
+    } else if (mode === "slice") {
+      p.vx = (r % 2 ? 1 : -1) * rnd(110, 160); p.vy = -rnd(20, 60) * (rows - r) / rows; p.delay = 0; p.max = 2.6; p.slide = 0.4 + r * 0.05; p.va = (r % 2 ? 1 : -1) * rnd(0.3, 0.8);
+    } else if (mode === "ash") {                   // se deshace en ceniza de arriba hacia abajo
+      p.delay = (1 - r / rows) * (opt.spread || 0.9) + rnd(0, 0.15);
+      p.vx = rnd(30, 110) * (opt.wind || 1); p.vy = rnd(-70, -15); p.max = p.delay + rnd(0.9, 1.4);
+      p.va = rnd(-3, 3);
+    } else if (mode === "crumble") {               // se derrumba hacia el piso
+      p.delay = (1 - r / rows) * 0.5 + rnd(0, 0.1);
+      p.vx = rnd(-60, 60); p.vy = rnd(-40, 40); p.max = p.delay + rnd(1.4, 2.0); p.va = rnd(-4, 4);
+    }
+    debris.push(p);
+  }
+}
+function updateDebris(dt) {
+  for (const p of debris) {
+    p.life += dt;
+    if (p.life < p.delay) continue;
+    const t = p.life - p.delay;
+    if (p.mode === "shatter" || p.mode === "crumble") {
+      p.vy += 1500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.va * dt;
+      if (p.y > GROUND + 4) { p.y = GROUND + 4; p.vy *= -0.28; p.vx *= 0.55; p.va *= 0.5; }
+    } else if (p.mode === "slice") {
+      if (t < p.slide) { p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.va * dt; }
+      else { p.vy += 1500 * dt; p.y += p.vy * dt; p.x += p.vx * 0.4 * dt; p.rot += p.va * 2 * dt; if (p.y > GROUND + 4) { p.y = GROUND + 4; p.vy *= -0.2; p.va *= 0.5; } }
+    } else if (p.mode === "ash") {
+      p.vx += 20 * dt; p.vy -= 30 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.va * dt;
+    }
+    p.a = clamp((p.max - p.life) / 0.7, 0, 1);
+  }
+  debris = debris.filter((p) => p.life < p.max);
+}
+function drawDebris() {
+  for (const p of debris) {
+    const ash = p.mode === "ash" && p.life >= p.delay;
+    const sc = ash ? Math.max(0.15, 1 - (p.life - p.delay) / (p.max - p.delay)) : 1;
+    ctx.save();
+    ctx.globalAlpha = p.a;
+    ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(p.mir * sc, sc);
+    const w = p.tw * p.k, h = p.th * p.k;
+    ctx.drawImage(p.im, p.u, p.v, p.tw, p.th, -w / 2 - 0.5, -h / 2 - 0.5, w + 1, h + 1);
+    if (ash) { ctx.globalAlpha = p.a * Math.min(1, (p.life - p.delay) * 2); ctx.fillStyle = p.ashCol || "#2a2230"; ctx.fillRect(-w / 2, -h / 2, w, h); }
+    ctx.restore();
+  }
+}
+
+/* ---- utilidades de las secuencias ---- */
+function at(F, t, name, fn) { if (F.t >= t && !F.ev[name]) { F.ev[name] = 1; fn(); } }
+function head(f) { return { x: f.x + f.facing * 14 * f.scale, y: f.y - SPRITE_H * 0.84 * f.scale }; }
+function chest(f) { return { x: f.x, y: f.y - SPRITE_H * 0.55 * f.scale }; }
+function walkTo(F, f, x, speed, dt) {
+  const d = x - f.x;
+  if (Math.abs(d) < 3) return true;
+  f.x += Math.sign(d) * Math.min(Math.abs(d), speed * dt);
+  f.fo.dy = -Math.abs(Math.sin(F.t * 13)) * 5;
+  return false;
+}
+function sparkBurst(x, y, col, n, spd = 1) { for (let i = 0; i < n; i++) spawnSpark(x, y, col, spd); }
+function puff(x, y, col, n) {
+  for (let i = 0; i < n; i++) particles.push({ x: x + rnd(-20, 20), y: y + rnd(-20, 20), vx: rnd(-60, 60), vy: rnd(-70, -10),
+    r: rnd(10, 20), life: 0.7, max: 0.7, kind: "smoke", color: col });
+}
+function fatSay(F, line) { voiceLine(F.W.char.id, line, 1); }
+
+/* ---- las 9 secuencias ---- */
+const FATALS = {
+  michiloco: { end: 5.2, fat: 3.4, run(F, dt) {             // "Ojos de dos colores": lo hace piedra y lo rompe
+    const { W, L, t } = F;
+    at(F, 0, "v", () => fatSay(F, "fatal"));
+    W.fo.layers = [[t > 0.4 && t < 2.3 ? "cast" : t >= 2.5 && t < 3.1 ? "punch" : "base", 1]];
+    W.fo.dx = t >= 2.5 && t < 3.1 ? 18 * W.facing * Math.sin(c01(t, 2.5, 3.1) * Math.PI) : 0;
+    at(F, 1.0, "beam", () => sfx.f("f_beam", 0.9));
+    at(F, 1.3, "pet", () => sfx.f("f_petrify", 1));
+    const p = easeIO(c01(t, 1.3, 2.1));
+    L.fo.layers = [["hurt", 1 - p], ["stone", p]];
+    L.fo.dx = t < 2.1 && t > 1 ? Math.sin(t * 70) * 3 * (1 - p) : 0;
+    F.beam = t > 1.0 && t < 2.2;
+    at(F, 2.6, "boom", () => {
+      breakFighter(L, "stone", "shatter", { cols: 7, rows: 10, push: W.facing * 220 });
+      L.fo.hide = true; sfx.f("f_shatter", 1); game.shake = 20;
+      puff(L.x, L.y - 50, "#9a948c", 10);
+    });
+  }, draw(F) {
+    if (!F.beam) return;
+    const h = head(F.W), c = chest(F.L), w = 3 + Math.sin(F.t * 50) * 1.5;
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+    for (const [dy, col] of [[-4, "#b46bff"], [4, "#5dff9a"]]) {
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.35; ctx.lineWidth = w * 4;
+      ctx.beginPath(); ctx.moveTo(h.x, h.y + dy); ctx.lineTo(c.x, c.y + dy * 3); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.lineWidth = w; ctx.strokeStyle = "#fff";
+      ctx.beginPath(); ctx.moveTo(h.x, h.y + dy); ctx.lineTo(c.x, c.y + dy * 3); ctx.stroke();
+    }
+    ctx.restore();
+  } },
+
+  lupita: { end: 5.2, fat: 3.5, run(F, dt) {                // "Inclinate": lo achica y se lo guarda
+    const { W, L, t } = F;
+    W.fo.layers = [[t < 2.7 ? "cast" : "base", 1]];
+    at(F, 0.5, "shr", () => sfx.f("f_shrink", 1));
+    const s = lerp(1, 0.16, easeIO(c01(t, 0.6, 1.9)));
+    L.fo.layers = [["hurt", 1]];
+    L.fo.sx = L.fo.sy = s;
+    L.fo.dy = -Math.sin(t * 6) * 6 * c01(t, 0.6, 1.9);
+    if (t > 0.2 && t < 2.1 && Math.random() < 0.6) spawnSpark(L.x + rnd(-40, 40), L.y - rnd(10, 110) * s, Math.random() < 0.5 ? "#ff5ccf" : "#ffd1f2", 1);
+    if (t >= 2.0) {                                // vuela chiquito hasta la capa de Lupita
+      if (!F.from) F.from = { x: L.x, y: L.y };
+      const q = easeIO(c01(t, 2.0, 2.6));
+      L.x = lerp(F.from.x, W.x - W.facing * 12, q); L.y = lerp(F.from.y, W.y - 55, q) - Math.sin(q * Math.PI) * 90;
+      L.fo.sx = L.fo.sy = lerp(0.16, 0.08, q); L.fo.rot = q * 6;
+    }
+    at(F, 2.6, "pop", () => { L.fo.hide = true; sfx.f("f_pop", 1); sparkBurst(W.x, W.y - 60, "#ff5ccf", 14); });
+    at(F, 2.8, "v", () => fatSay(F, "fatal"));
+  }, draw(F) {
+    const { L, t } = F;
+    if (t < 0.2 || t > 2.1) return;
+    const c = chest(L), a = Math.min(1, (t - 0.2) * 3) * (t > 1.8 ? (2.1 - t) / 0.3 : 1);
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = i === 1 ? "#ffd1f2" : "#ff5ccf"; ctx.globalAlpha = a * 0.7; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(c.x, c.y + 10 - i * 30, 70 - i * 10, 16, 0, t * 6 + i, t * 6 + i + 4.2); ctx.stroke();
+    }
+    ctx.restore();
+  } },
+
+  bruce: { end: 5.4, fat: 3.7, run(F, dt) {                 // "Latigazo al cielo": lo revolea y lo manda a volar
+    const { W, L, t } = F;
+    W.fo.layers = [[t < 2.2 ? "cast" : "base", 1]];
+    at(F, 0.15, "w", () => sfx.whip());
+    L.fo.layers = [["hurt", 1]];
+    const cx = W.x, cy = W.y - 170;
+    if (!F.L0) { F.L0 = { x: L.x, y: L.y }; F.a0 = Math.atan2(L.y - 60 - cy, L.x - cx); }
+    if (t >= 0.4 && t < 2.0) {
+      const q = c01(t, 0.4, 2.0), ang = F.a0 - W.facing * easeIO(q) * Math.PI * 5, rad = lerp(Math.hypot(F.L0.x - cx, F.L0.y - 60 - cy), 150, Math.min(1, q * 4));
+      L.x = cx + Math.cos(ang) * rad; L.y = cy + Math.sin(ang) * rad + 60; L.fo.rot = ang * 2; L.fo.pivot = 60;
+    }
+    for (const [tt, n] of [[0.7, "a"], [1.15, "b"], [1.6, "c"]]) at(F, tt, "wh" + n, () => sfx.swing(true));
+    at(F, 2.0, "go", () => { F.rel = { x: L.x, y: L.y }; fatSay(F, "fatal"); });
+    if (t >= 2.0) {
+      const q = c01(t, 2.0, 2.9), tx = W.facing > 0 ? W_EDGE(1) : W_EDGE(-1);
+      L.x = lerp(F.rel.x, tx, q); L.y = lerp(F.rel.y, 70, Math.sqrt(q)); L.fo.sx = L.fo.sy = lerp(1, 0.05, q); L.fo.rot += dt * 14;
+      F.star = { x: tx, y: 70 - 30 };
+    }
+    at(F, 2.9, "tw", () => { L.fo.hide = true; sfx.f("f_twinkle", 0.9); });
+  }, draw(F) {
+    const { W, L, t } = F;
+    if (t > 0.15 && t < 2.0) {                      // el látigo
+      const h = { x: W.x + W.facing * 30 * W.scale, y: W.y - SPRITE_H * 0.6 * W.scale }, c = chest(L);
+      ctx.save(); ctx.strokeStyle = "#5a3a1e"; ctx.lineWidth = 3; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.quadraticCurveTo((h.x + c.x) / 2, Math.max(h.y, c.y) + 30, c.x, c.y); ctx.stroke();
+      ctx.restore();
+    }
+    if (F.star && t > 2.9 && t < 3.8) {             // estrellita en el cielo
+      const q = c01(t, 2.9, 3.8), r = 14 * Math.sin(q * Math.PI);
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = "#fff6c0"; ctx.translate(F.star.x, F.star.y); ctx.rotate(q * 2);
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) { const rr = i % 2 ? r * 0.25 : r; ctx.lineTo(Math.cos(i * Math.PI / 4) * rr, Math.sin(i * Math.PI / 4) * rr); }
+      ctx.fill(); ctx.restore();
+    }
+  } },
+
+  kai: { end: 5.0, fat: 3.4, run(F, dt) {                   // "Mil cortes": pasa como un rayo y se envaina
+    const { W, L, t } = F;
+    at(F, 0.1, "fl", () => { F.flash = 1; sfx.f("f_slashes", 1); W.fo.hide = true; F.slashes = [0, 1, 2].map(() => rnd(-0.9, 0.9)); });
+    at(F, 0.5, "re", () => {
+      W.fo.hide = false; const nx = clamp(L.x + W.facing * 150, MINX, MAXX);
+      W.x = Math.abs(nx - L.x) > 90 ? nx : L.x - W.facing * 150;
+      W.fo.facing = W.x > L.x ? 1 : -1;            // queda de espaldas al rival
+    });
+    W.fo.layers = [[t >= 0.5 ? "sheathe" : "base", 1]];
+    L.fo.layers = [["hurt", 1]];
+    L.fo.dx = t > 0.5 && t < 2.0 ? Math.sin(t * 60) * 1.5 : 0;
+    at(F, 0.9, "sh", () => sfx.f("f_sheathe", 1));
+    at(F, 1.0, "v", () => fatSay(F, "fatal"));
+    at(F, 2.05, "cut", () => {
+      breakFighter(L, "hurt", "slice", { cols: 1, rows: 5 }); L.fo.hide = true; F.slashes = null;
+      sfx.heavy(); game.shake = 10; F.flash = 0.45;
+    });
+    at(F, 3.1, "pf", () => { puff(L.x, GROUND - 20, "#c9c2b8", 10); debris.forEach((p) => { p.max = Math.min(p.max, p.life + 0.4); }); sfx.f("f_pop", 0.7); });
+  }, draw(F) {
+    const { L, t } = F;
+    if (!F.slashes) return;
+    const c = chest(L), a = t < 0.5 ? 1 : 0.35 + 0.2 * Math.sin(t * 20);
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+    F.slashes.forEach((ang, i) => {
+      const len = t < 0.5 ? 140 * c01(t, 0.15 + i * 0.08, 0.3 + i * 0.08) : 140;
+      ctx.strokeStyle = "#ffffff"; ctx.globalAlpha = a; ctx.lineWidth = t < 0.5 ? 4 : 1.5;
+      ctx.beginPath(); ctx.moveTo(c.x - Math.cos(ang) * 70, c.y - 30 + i * 30 - Math.sin(ang) * 70);
+      ctx.lineTo(c.x - Math.cos(ang) * 70 + Math.cos(ang) * len, c.y - 30 + i * 30 - Math.sin(ang) * 70 + Math.sin(ang) * len); ctx.stroke();
+    });
+    ctx.restore();
+  } },
+
+  atlas: { end: 5.6, fat: 3.9, run(F, dt) {                 // "Abrazo de perdón": lo aplasta como un papel
+    const { W, L, t } = F;
+    at(F, 0, "v", () => fatSay(F, "fatal"));
+    W.fo.layers = [[t < 2.6 ? "hug" : "base", 1]];
+    if (!F.arr) { if (walkTo(F, W, L.x - W.facing * 62, 170, dt) || t > 1.4) { F.arr = t; W.fo.dy = 0; } }
+    L.fo.layers = [["hurt", 1]];
+    if (F.arr) {
+      const a = F.arr;
+      at(F, a + 0.15, "c1", () => sfx.f("f_hug", 1));
+      at(F, a + 0.7, "c2", () => { sfx.hit(); game.shake = 6; });
+      at(F, a + 1.0, "c3", () => { sfx.hit(); game.shake = 6; });
+      const sq = easeIO(c01(t, a + 0.15, a + 1.1));
+      L.fo.sx = lerp(1, 0.42, sq); L.fo.sy = lerp(1, 1.1, sq);
+      L.fo.dx = t < a + 1.2 ? Math.sin(t * 55) * 2 * sq : 0;
+      if (t >= a + 1.3) {                          // Atlas se aparta y el otro cae como una hoja
+        W.x -= W.facing * 90 * dt * (t < a + 1.6 ? 1 : 0);
+        const q = easeIO(c01(t, a + 1.5, a + 1.9));
+        L.fo.rot = W.facing * q * Math.PI / 2; L.fo.sy = lerp(1.1, 0.35, q);
+        at(F, a + 1.9, "fl", () => { sfx.land(); spawnDust(L.x + W.facing * 40, GROUND, 8); });
+      }
+    }
+  } },
+
+  nocturna: { end: 5.6, fat: 4.0, run(F, dt) {              // "Eclipse": oscuridad, zarpazos, sólo queda su sombra
+    const { W, L, t } = F;
+    at(F, 0, "v", () => fatSay(F, "fatal"));
+    W.fo.layers = [[t < 2.6 ? "cast" : "base", 1]];
+    at(F, 0.8, "dk", () => sfx.teleport());
+    F.cover = t < 2.6 ? easeIO(c01(t, 0.8, 1.2)) : 1 - easeIO(c01(t, 2.6, 3.0));
+    for (const [tt, n] of [[1.5, 1], [1.8, 2], [2.1, 3], [2.35, 4]]) at(F, tt, "cl" + n, () => { sfx.swing(true); sfx.hit(); F.claw = { t: tt, ang: rnd(-0.6, 0.6) }; });
+    L.fo.layers = [["hurt", 1]];
+    if (t >= 2.5) { L.fo.layers = [["base", 1]]; L.fo.tint = ["#140a20", 1]; L.fo.alpha = 0.85; }
+    at(F, 3.3, "ash", () => {
+      const sh = tintedSprite(L.char.id + "_base", SPRITES[L.char.id], "#140a20");
+      breakFighter(L, "base", "ash", { im: sh, cols: 14, rows: 22, spread: 1.0, wind: W.facing });
+      debris.forEach((p) => { p.ashCol = "#3a1a5a"; });
+      L.fo.hide = true; sfx.f("f_crumble", 0.8);
+    });
+  }, draw(F) {
+    const { W, L, t } = F;
+    if (F.claw && t - F.claw.t < 0.18) {
+      const c = chest(L), a = 1 - (t - F.claw.t) / 0.18;
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = "#e7c6ff"; ctx.lineWidth = 4; ctx.globalAlpha = a; ctx.lineCap = "round";
+      ctx.translate(c.x, c.y); ctx.rotate(F.claw.ang);
+      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(-70, -60 + i * 18); ctx.lineTo(70, 40 + i * 18); ctx.stroke(); }
+      ctx.restore();
+    }
+  }, top(F) {                                      // tapa todo de negro, sólo se ven los ojos de la pantera
+    if (!F.cover) return;
+    ctx.fillStyle = "rgba(3,0,8," + F.cover + ")"; ctx.fillRect(-W, -50, W * 3, H + 100);
+    const h = head(F.W), blink = Math.abs(Math.sin(F.t * 1.3)) > 0.97 ? 0.1 : 1;
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = F.cover;
+    for (const ex of [-9, 9]) {
+      ctx.fillStyle = "rgba(190,90,255,.35)"; ctx.beginPath(); ctx.ellipse(h.x + ex, h.y, 12, 7 * blink, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#f0d6ff"; ctx.beginPath(); ctx.ellipse(h.x + ex, h.y, 5, 3 * blink, 0, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+    if (F.claw && F.t - F.claw.t < 0.18) FATALS.nocturna.draw(F);
+  } },
+
+  viper: { end: 5.6, fat: 3.9, run(F, dt) {                 // "Se lo traga entero"
+    const { W, L, t } = F;
+    if (!F.arr) { W.fo.layers = [["swallow", 1]]; if (walkTo(F, W, L.x - W.facing * 118, 180, dt) || t > 1.4) { F.arr = t; W.fo.dy = 0; } }
+    L.fo.layers = [["hurt", 1]];
+    if (F.arr) {
+      const a = F.arr;
+      if (!F.L0) F.L0 = { x: L.x, y: L.y };
+      const q = easeIO(c01(t, a + 0.3, a + 0.8));
+      const m = { x: W.x + W.facing * 38 * W.scale, y: W.y - SPRITE_H * 0.62 * W.scale };
+      L.x = lerp(F.L0.x, m.x, q); L.y = lerp(F.L0.y, m.y + 20, q);
+      L.fo.sx = lerp(1, 0.12, q); L.fo.sy = lerp(1, 0.2, q) * (1 + Math.sin(q * Math.PI) * 0.4); L.fo.rot = -W.facing * q * 1.2;
+      at(F, a + 0.8, "g", () => { L.fo.hide = true; sfx.f("f_gulp", 1); game.shake = 6; });
+      if (t >= a + 0.85) {
+        W.fo.layers = [["full", 1]];
+        W.fo.sx = 1 + Math.sin(t * 11) * 0.035 * Math.max(0, 1 - (t - a - 0.85) / 2); W.fo.sy = 1 - Math.sin(t * 11) * 0.03 * Math.max(0, 1 - (t - a - 0.85) / 2);
+      }
+      at(F, a + 1.7, "v", () => fatSay(F, "fatal"));
+    }
+  } },
+
+  yubari: { end: 6.2, fat: 4.6, run(F, dt) {                // "Un solo dedo": camina tres pasos y se hace polvo
+    const { W, L, t } = F;
+    L.fo.layers = [["base", 1]];
+    if (!F.arr) { W.fo.layers = [["base", 1]]; if (walkTo(F, W, L.x - W.facing * 78, 120, dt) || t > 1.6) { F.arr = t; W.fo.dy = 0; } return; }
+    const a = F.arr, away = W.facing;
+    W.fo.layers = [[t < a + 0.7 ? "finger" : "base", 1]];
+    at(F, a + 0.15, "tap", () => { sfx.f("f_ding", 1); const c = chest(L); particles.push({ x: c.x, y: c.y, r0: 4, life: 0.5, max: 0.5, kind: "ring", color: "#fff6c0" }); L.fo.tint = ["#ffffff", 0.8]; });
+    if (L.fo.tint && L.fo.tint[0] === "#ffffff") L.fo.tint[1] = Math.max(0, L.fo.tint[1] - dt * 2);
+    at(F, a + 0.7, "turn", () => { W.fo.facing = -W.facing; fatSay(F, "fatal"); });
+    if (t >= a + 1.0 && t < a + 2.5) {               // tres pasitos tambaleando
+      const st = (t - a - 1.0) / 0.5, ph = st % 1;
+      L.x += away * 40 * dt; L.fo.dy = -Math.abs(Math.sin(ph * Math.PI)) * 6; L.fo.rot = Math.sin(t * 9) * 0.12;
+      at(F, a + 1.25, "s1", () => sfx.land()); at(F, a + 1.75, "s2", () => sfx.land()); at(F, a + 2.25, "s3", () => sfx.land());
+    }
+    at(F, a + 2.8, "dust", () => {
+      breakFighter(L, "base", "ash", { cols: 14, rows: 22, spread: 0.8, wind: away });
+      debris.forEach((p) => { p.ashCol = "#cfc2a8"; });
+      L.fo.hide = true; sfx.f("f_crumble", 1); puff(L.x, L.y - 40, "#d8cdb5", 8);
+    });
+  } },
+
+  ratin: { end: 6.2, fat: 4.6, run(F, dt) {                 // "Chiquito pero picante": lo deja tostado y se hace ceniza
+    const { W, L, t } = F;
+    at(F, 0.1, "bite", () => sfx.f("f_bite", 1));
+    at(F, 0.3, "v", () => fatSay(F, "fatal"));
+    const red = c01(t, 0.4, 1.0) * (t < 2.7 ? 1 : 0);
+    W.fo.layers = [[t >= 1.3 && t < 2.7 ? "fire" : "base", 1]];
+    W.fo.tint = ["#ff2020", t < 1.3 ? red * 0.6 : 0];
+    W.fo.dx = t > 0.4 && t < 1.3 ? Math.sin(t * 80) * 2 : 0;
+    if (t > 0.5 && t < 1.3 && Math.random() < 0.3) { const h = head(W); puff(h.x, h.y - 20, "#ffffff", 1); }
+    at(F, 1.3, "fire", () => sfx.f("f_fire", 1));
+    if (t > 1.35 && t < 2.6) {                        // chorro de fuego
+      const m = { x: W.x + W.facing * 40 * W.scale, y: W.y - SPRITE_H * 0.6 * W.scale }, c = chest(L);
+      for (let i = 0; i < 4; i++) particles.push({ x: m.x, y: m.y, vx: (c.x - m.x) * rnd(1.6, 2.2) + rnd(-30, 30), vy: (c.y - m.y) * 2 + rnd(-60, 60),
+        r: rnd(10, 22), life: 0.5, max: 0.5, kind: "glow", color: Math.random() < 0.5 ? "#ff8a1e" : "#ffd040" });
+    }
+    const p = easeIO(c01(t, 1.6, 2.5));
+    L.fo.layers = [["hurt", 1 - p], ["burnt", p]];
+    L.fo.dx = t > 1.4 && t < 2.6 ? Math.sin(t * 60) * 2 : 0;
+    if (t > 2.5 && t < 3.6 && Math.random() < 0.25) puff(L.x + rnd(-15, 15), L.y - 110 * L.scale, "#6b6b6b", 1);
+    at(F, 3.6, "ash", () => {
+      breakFighter(L, "burnt", "crumble", { cols: 12, rows: 18 });
+      L.fo.hide = true; sfx.f("f_crumble", 1); puff(L.x, GROUND - 30, "#4a4440", 10);
+    });
+  } },
+};
+const W_EDGE = (d) => (d > 0 ? W - 90 : 90);
+
+/* arranca la fatality del ganador */
+function startFatal(W_, L_, fin) {
+  const def = FATALS[W_.char.id] || FATALS.michiloco;
+  W_.facing = L_.x >= W_.x ? 1 : -1; L_.facing = -W_.facing;
+  W_.fo = { layers: [["base", 1]] }; L_.fo = { layers: [["hurt", 1]] };
+  L_.y = GROUND; W_.y = GROUND;
+  FAT = { W: W_, L: L_, def, t: 0, ev: {}, dim: 0 };
+  fin.after = def.end;
+  game.announce = ""; game.annTimer = 0;
+  stopMusic(0.4);
+}
+function updateFatal(dt) {
+  const F = FAT; if (!F) return;
+  F.t += dt;
+  F.dim = Math.min(0.55, F.t * 1.4);
+  F.flash = Math.max(0, (F.flash || 0) - dt * 4);
+  F.def.run(F, dt);
+  at(F, F.def.fat, "FAT", () => {
+    game.announce = "FATALITY"; game.annTimer = 9;
+    ann.say("Fatality!", ["fatality"]); sfx.fatal();
+  });
+  updateDebris(dt);
+}
 
 /* ============================================================ AI */
 function aiInput(f, opp) {
@@ -1669,7 +2085,7 @@ function update(dt) {
   if (game.scene === "roundend") {
     if (pressed["Escape"]) { goTitle(); return; }
     game.annTimer -= dt;
-    updateParticles(dt);
+    updateParticles(dt); updateDebris(dt);
     if (game.sceneT > 1.9) {
       if (game.wins[0] >= WINS_NEEDED || game.wins[1] >= WINS_NEEDED || game.round >= 5) {
         game.scene = "matchend"; game.sceneT = 0;
@@ -1823,9 +2239,8 @@ function update(dt) {
       }
     } else {
       fin.after -= dt;
-      W_.update(dt, L_, ZEROIN);
-      L_.update(dt * (fin.fatality ? 0.6 : 1), W_, ZEROIN);
-      if (fin.fatality && Math.random() < 0.5) spawnSpark(L_.x, L_.y - 50, "#ff4a3a", 2);
+      if (fin.fatality) updateFatal(dt);
+      else { W_.update(dt, L_, ZEROIN); L_.update(dt, W_, ZEROIN); }
       if (fin.after <= 0) endRound(fin.winner);
     }
     updateParticles(dt);
@@ -1844,17 +2259,8 @@ const FEM = new Set(["lupita", "nocturna"]);
 const ZEROIN = { left:0,right:0,up:0,down:0,block:0,punch:0,punch2:0,punch3:0,kick:0,kick2:0,kick3:0,special:0,throw:0,special2:0 };
 
 function doFatality(W_, L_, fin) {
-  fin.done = true; fin.fatality = true; fin.after = 2.4;
-  game.announce = "FATALITY";
-  ann.say("Fatality!", ["fatality"]); sfx.fatal();
-  game.shake = 30; game.redFlash = 1.0; game.hitstop = 0.18;
-  W_.facing = L_.x >= W_.x ? 1 : -1;
-  W_.win = true; W_.state = "win"; W_.st = 0;
-  L_.ko = true; L_.state = "ko"; L_.st = 0;
-  L_.vy = -1150; L_.vx = W_.facing * 560;
-  sfx.heavy(); sfx.hit(); sfx.scream(L_.char.id);
-  for (let i = 0; i < 40; i++) spawnSpark(L_.x, L_.y - 60, i % 2 ? "#ff4a3a" : "#ffe08a", 1);
-  particles.push({ x: L_.x, y: L_.y - 60, r0: 10, life: 0.5, max: 0.5, kind: "ring", color: "#ff4a3a" });
+  fin.done = true; fin.fatality = true;
+  startFatal(W_, L_, fin);
 }
 
 function timeoutWinner() {
@@ -2037,6 +2443,7 @@ function render() {
   // fighters (draw back one first by x)
   const f1 = game.f1, f2 = game.f2;
   const order = f1.y === f2.y ? [f1, f2] : (f1.y < f2.y ? [f1, f2] : [f2, f1]);
+  if (FAT && FAT.dim) { ctx.fillStyle = "rgba(4,2,8," + FAT.dim + ")"; ctx.fillRect(-W, -50, W * 3, H + 100); }   // escenario oscuro, como en MK
   for (const p of particles) if (p.kind === "dust") drawParticle(p);
   drawShadow(f1); drawShadow(f2);
   drawFighter(f1); drawFighter(f2);
@@ -2046,11 +2453,15 @@ function render() {
   for (const p of particles) if (p.kind === "glow") drawParticle(p);
   ctx.globalCompositeOperation = "source-over";
   for (const p of particles) if (p.kind === "spark" || p.kind === "ring") drawParticle(p);
+  drawDebris();
+  if (FAT && FAT.def.draw) FAT.def.draw(FAT);
   drawAmb(true);
+  if (FAT && FAT.def.top) FAT.def.top(FAT);
   drawCallout();
 
   ctx.restore();
   drawVignette();
+  if (FAT && FAT.flash > 0) { ctx.fillStyle = "rgba(255,255,255," + FAT.flash + ")"; ctx.fillRect(0, 0, W, H); }
 
   drawHUD();
   if (game.announce) drawAnnounce(game.announce);
@@ -2100,7 +2511,8 @@ function drawParticle(p) {
   }
 }
 function drawShadow(f) {
-  const s = f.scale;
+  if (f.fo && (f.fo.hide || f.y < GROUND - 30)) return;
+  const s = f.scale * (f.fo && f.fo.sx != null ? Math.abs(f.fo.sx) : 1);
   const w = 46 * s * (f.grounded ? 1 : 0.6);
   ctx.fillStyle = "rgba(0,0,0,.32)";
   ctx.beginPath();
@@ -2499,7 +2911,8 @@ function buildHand(id, im) {
 /* poses de acción generadas con IA (assets/sprites/poses/<id>_<pose>.png, las arma assets/_poses.py).
    Si un personaje no tiene una pose, se usa su sprite base deformado como antes. */
 const POSE_TYPES = ["punch", "kick", "hurt", "cast"];
-const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.map((p) => r.id + "_" + p));   // los 9 x 4
+const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"]).map((p) => r.id + "_" + p))   // los 9 x 6
+  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full"]);       // poses de fatality
 const POSE_IMG = {};
 (function preloadPoses() {
   for (const key of POSES_AVAILABLE) {
@@ -3051,6 +3464,7 @@ function moodOf(f) {
   return "idle";
 }
 function drawFighter(f) {
+  if (f.fo && SPRITES[f.char.id]) { drawFo(f); return; }
   if (SPRITES[f.char.id]) { drawSpriteFighter(f); return; }
   const c = f.char.col, art = f.char.art, s = f.scale;
   const mood = moodOf(f);
@@ -3750,7 +4164,7 @@ function puppet(char, facing, t) {
 
 /* ============================================================ GO */
 // gancho de pruebas: sólo existe si la URL termina en #debug
-if (/debug/.test(location.hash)) window.__dbg = { game, beginRound, ZEROIN, update, render, BUF, startAudio, AUDIO_NAMES, get actx() { return actx; }, get projectiles() { return projectiles; } };
+if (/debug/.test(location.hash)) window.__dbg = { game, beginRound, ZEROIN, update, render, doFatality, get FAT() { return FAT; }, get debris() { return debris; }, BUF, startAudio, AUDIO_NAMES, get actx() { return actx; }, get projectiles() { return projectiles; } };
 requestAnimationFrame(frame);
 })();
 </script>
