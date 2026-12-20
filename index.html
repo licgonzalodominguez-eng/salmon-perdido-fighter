@@ -1814,7 +1814,7 @@ const DECAP_SL = 0.3;
 const NECK = { michiloco: 0.68, lupita: 0.64, bruce: 0.64, kai: 0.7, atlas: 0.62, nocturna: 0.68, viper: 0.77,
   yubari: 0.64, ratin: 0.66, yamamori: 0.77, akuma: 0.72, maca: 0.68 };
 const neckOf = (L) => NECK[L.char.id] || 0.66;
-function decapStart(L, dir) {
+function decapStart(L, dir, o = {}) {
   const im = fatImg(L, "base"), k = fatScaleK(L), flipImg = L.char.art.flip ? -1 : 1;
   // copia de la imagen con la herida pintada sobre la línea del corte
   const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
@@ -1825,7 +1825,7 @@ function decapStart(L, dir) {
   g.lineWidth = im.height * 0.007; g.strokeStyle = "#ff3048"; g.stroke();
   const hW = im.height * k * L.scale;                              // alto del luchador en el mundo
   const p0 = { x: L.x, y: L.y - hW * Math.min(0.92, NY + 0.12) };
-  return { im: c, k, hW, dir, NY, x: 0, y: 0, vx: dir * 175, vy: -720, rot: 0, va: dir * 7.5, rest: false,
+  return { im: c, k, hW, dir, NY, x: 0, y: 0, vx: dir * (o.vx != null ? o.vx : 175), vy: o.vy != null ? o.vy : -720, rot: 0, va: dir * (o.va != null ? o.va : 7.5), rest: false,
     p0, ang: 0, drops: [], pool: 0, poolX: L.x + dir * 30, t: 0 };
 }
 function decapUpdate(D, L, dt, fall) {
@@ -1840,8 +1840,9 @@ function decapUpdate(D, L, dt, fall) {
       game.shake = Math.max(game.shake, 4); sfx.hit();
       for (let i = 0; i < 6; i++) D.drops.push({ x: D.p0.x + D.x, y: GROUND - 6, vx: rnd(-90, 90), vy: rnd(-220, -80) });
     }
-    if (Math.random() < 0.6) D.drops.push({ x: D.p0.x + D.x, y: D.p0.y + D.y + 10, vx: D.vx * 0.2 + rnd(-30, 30), vy: rnd(-40, 40) });
-  } else { D.x += D.vx * dt; D.vx *= Math.pow(0.02, dt); D.rot += D.vx * dt * 0.03; }
+    for (let i = 0; i < 2; i++) D.drops.push({ x: D.p0.x + D.x + rnd(-6, 6), y: D.p0.y + D.y + D.hW * 0.1, vx: D.vx * 0.2 + rnd(-30, 30), vy: rnd(-40, 60) });
+  } else { D.x += D.vx * dt; D.vx *= Math.pow(0.02, dt); D.rot += D.vx * dt * 0.03;
+    if (D.t < 4 && Math.random() < 0.25) D.drops.push({ x: D.p0.x + D.x + rnd(-8, 8), y: GROUND - 10, vx: rnd(-40, 40), vy: rnd(-60, 0) }); }
   // cuerpo: se queda parado un momento y cae para atrás
   if (fall) D.ang = Math.min(1.5, D.ang + dt * (0.6 + D.ang * 4.5)) ;
   const st = D.stump = { x: L.x + Math.sin(D.ang * D.dir) * D.hW * D.NY, y: L.y - Math.cos(D.ang) * D.hW * D.NY };
@@ -1889,6 +1890,91 @@ function decapDraw(D, L) {
   ctx.save();
   for (const d of D.drops) { ctx.fillStyle = "#b0081a"; ctx.beginPath(); ctx.arc(d.x, d.y, 2.6, 0, 7); ctx.fill(); }
   ctx.restore();
+}
+
+/* ---- soga trenzada, lazo, daga y sangre en el corazón (horca de Maca) ---- */
+function drawRope(pts) {
+  ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const path = () => { ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); };
+  ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 8; path(); ctx.stroke();          // sombra
+  ctx.strokeStyle = "#5b3c1c"; ctx.lineWidth = 6; path(); ctx.stroke();                 // cuerpo de la soga
+  ctx.strokeStyle = "#9a7040"; ctx.lineWidth = 4; path(); ctx.stroke();
+  ctx.strokeStyle = "rgba(230,196,140,.55)"; ctx.lineWidth = 1.3; path(); ctx.stroke();  // brillo
+  // trenzado: rayitas en diagonal a lo largo de la soga
+  ctx.strokeStyle = "#4a2e12"; ctx.lineWidth = 1.4;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.y - a.y); if (L < 1) continue;
+    const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L, nx = -uy, ny = ux;
+    ctx.beginPath();
+    for (let d = 3; d < L; d += 5.5) {
+      const x = a.x + ux * d, y = a.y + uy * d;
+      ctx.moveTo(x - nx * 2.6 - ux * 1.6, y - ny * 2.6 - uy * 1.6); ctx.lineTo(x + nx * 2.6 + ux * 1.6, y + ny * 2.6 + uy * 1.6);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawNoose(x, y, r, rot, side = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0);
+  // vuelta de la soga alrededor del cuello: elipse finita, de frente
+  const ry = Math.max(5, r * 0.36);
+  for (const [lw, col] of [[10, "rgba(0,0,0,.4)"], [8, "#5b3c1c"], [5.5, "#9a7040"], [1.6, "rgba(230,196,140,.6)"]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(0, 0, r, ry, 0, 0.05 * Math.PI, 0.95 * Math.PI); ctx.stroke();
+  }
+  // nudo del verdugo al costado: varias vueltas apretadas
+  const kx = side * r * 0.85, ky = -ry * 0.6;
+  for (let i = 0; i < 5; i++) {
+    const yy = ky - 4 - i * 4.2;
+    ctx.fillStyle = "#5b3c1c"; ctx.beginPath(); ctx.ellipse(kx, yy, 6.5, 2.8, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#a07848"; ctx.beginPath(); ctx.ellipse(kx, yy - 0.6, 5.2, 1.7, 0, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawDagger(x, y, dir, ang, a) {
+  const im = POSE_IMG.fx_dagger, w = 74;
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(ang); ctx.scale(dir, 1);
+  if (im) { const h = w * im.height / im.width; ctx.drawImage(im, -w / 2, -h / 2, w, h); }
+  else { ctx.fillStyle = "#d8dde4"; ctx.fillRect(0, -3, 34, 6); ctx.fillStyle = "#6b4a2a"; ctx.fillRect(-34, -4, 30, 8); }
+  ctx.restore();
+}
+// punto del corazón en la imagen del luchador (un poco abajo del cuello y hacia su frente)
+function heartLocal(L) { return { y: SPRITE_H * (neckOf(L) - 0.16), x: 6 }; }
+function heartWorld(L) {                                        // misma cuenta que drawFo (cuelga y gira desde el cuello)
+  const o = L.fo || {}, s = L.scale, hl = heartLocal(L), piv = (o.pivot || 0);
+  const lx = L.facing * hl.x * s, ly = (piv - hl.y) * s, r = o.rot || 0;
+  return { x: L.x + (o.dx || 0) + lx * Math.cos(r) - ly * Math.sin(r), y: L.y + (o.dy || 0) - piv * s + lx * Math.sin(r) + ly * Math.cos(r) };
+}
+function bloodHeart(L) {
+  const im = fatImg(L, "base"); if (!im || !im.width) return null;
+  const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+  const blots = []; for (let i = 0; i < 9; i++) blots.push([rnd(-1, 1), rnd(-0.6, 1), rnd(0.35, 0.8)]);
+  const runs = []; for (let i = 0; i < 4; i++) runs.push([rnd(-0.7, 0.7), rnd(0.6, 1.6), rnd(0.25, 0.45)]);
+  POSE_IMG[L.char.id + "_bh"] = c;
+  return { im, c, g: c.getContext("2d"), blood: 0, stuck: false, drops: [], pool: 0, px: null, blots, runs };
+}
+function bloodHeartPaint(L, B) {
+  const { im, c, g } = B, k = fatScaleK(L), flipImg = L.char.art.flip ? -1 : 1;
+  g.clearRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0);
+  const hl = heartLocal(L), hx = c.width / 2 + flipImg * hl.x / k, hy = c.height - hl.y / k, R = c.height * 0.085;
+  if (B.blood > 0) {
+    const b = B.blood;
+    g.save(); g.globalCompositeOperation = "source-atop";       // sólo sobre su cuerpo
+    const rg = g.createRadialGradient(hx, hy, 1, hx, hy, R * (0.6 + 1.6 * b));
+    rg.addColorStop(0, "rgba(90,0,8,.95)"); rg.addColorStop(0.55, "rgba(150,6,20,.85)"); rg.addColorStop(1, "rgba(150,6,20,0)");
+    g.fillStyle = rg; g.beginPath(); g.arc(hx, hy, R * (0.6 + 1.6 * b), 0, 7); g.fill();
+    g.fillStyle = "rgba(128,4,16,.85)";
+    for (const [ox, oy, rr] of B.blots) { g.beginPath(); g.arc(hx + ox * R * 1.3 * b, hy + oy * R * 1.2 * b, R * rr * b, 0, 7); g.fill(); }
+    g.strokeStyle = "rgba(120,0,14,.9)"; g.lineCap = "round";        // chorreados hacia abajo
+    for (const [ox, len, w] of B.runs) { g.lineWidth = R * w; g.beginPath(); g.moveTo(hx + ox * R, hy); g.lineTo(hx + ox * R, hy + R * len * 3 * b); g.stroke(); }
+    g.fillStyle = "rgba(255,90,90,.35)"; g.beginPath(); g.arc(hx - R * 0.3, hy - R * 0.3, R * 0.25 * b, 0, 7); g.fill();   // brillo húmedo
+    g.restore();
+  }
+  if (B.stuck) {                                                  // la daga clavada, con el mango hacia afuera
+    const di = POSE_IMG.fx_dagger, w = 74 / k, dir = flipImg;
+    g.save(); g.translate(hx, hy); g.scale(-dir, 1); g.rotate(-0.12);
+    if (di) { const h = w * di.height / di.width; g.drawImage(di, -w * 0.92, -h / 2, w, h); }
+    g.restore();
+  }
 }
 
 /* ---- utilidades de las secuencias ---- */
@@ -1969,40 +2055,40 @@ const FATALS = {
     ctx.restore();
   } },
 
-  bruce: { end: 5.8, fat: 3.9, run(F, dt) {                 // "Bumerán cortacabezas": lo lanza, le corta la cabeza y vuelve a su mano
+  bruce: { end: 6.4, fat: 4.4, run(F, dt) {                 // "Bumerán cortacabezas": lo lanza, le corta la cabeza y vuelve a su mano
     const { W, L, t } = F, f = W.facing;
-    const T0 = 0.55, T1 = 1.95;                                   // vuelo del bumerán
-    W.fo.layers = [[t < T0 ? "windup" : t < 1.2 ? "throw" : t < T1 - 0.1 ? "base" : t < 3.6 ? "catch" : "win", 1]];
+    const T0 = 0.55, T1 = 2.55;                                   // vuelo del bumerán: da toda la vuelta
+    W.fo.layers = [[t < T0 ? "windup" : t < 1.2 ? "throw" : t < T1 - 0.1 ? "base" : t < 4.1 ? "catch" : "win", 1]];
     L.fo.layers = [["base", 1]];
     L.fo.dx = !F.dc ? Math.sin(t * 9) * 2 : 0;
     if (!F.bm) {
       const hx = W.x + f * 40 * W.scale, hy = W.y - SPRITE_H * 0.62 * W.scale, neckY = L.y - SPRITE_H * neckOf(L) * L.scale;
-      const far = L.x + f * 170, B = 62;
+      const far = L.x + f * 240, B = 95;
       F.bm = { hx, hy, cx: (hx + far) / 2, A: Math.abs(far - hx) / 2, cy: neckY - B, B, x: hx, y: hy, rot: 0, trail: [] };
     }
     const bm = F.bm;
     at(F, T0, "go", () => { sfx.whip(); sfx.swing(true); });
     if (t >= T0 && t < T1) {
       const u = c01(t, T0, T1), th = Math.PI * (1 - 2 * u);
-      bm.x = bm.cx + f * bm.A * Math.cos(th); bm.y = bm.cy + bm.B * Math.sin(th);
+      bm.x = bm.cx + f * bm.A * Math.cos(th); bm.y = bm.cy - bm.B * Math.sin(th);   // ida por arriba, vuelta a la altura del cuello
       bm.rot += dt * 26 * f;
       bm.trail.unshift({ x: bm.x, y: bm.y, r: bm.rot }); if (bm.trail.length > 7) bm.trail.pop();
       if (!F.nx || t > F.nx) { F.nx = t + 0.16; sfx.swing(false); }
-      if (u < 0.5 && !F.dc && f * (bm.x - L.x) >= 0) {           // pasa por el cuello: ¡zas!
-        F.dc = decapStart(L, f); L.fo.hide = true; F.cutT = t;
+      if (u > 0.5 && !F.dc && f * (bm.x - L.x) <= 0) {           // a la vuelta pasa por el cuello: ¡zas!
+        F.dc = decapStart(L, -f, { vx: 55, vy: -260, va: 2.2 }); L.fo.hide = true; F.cutT = t;
         F.flash = 0.45; game.shake = 14; sfx.f("katana", 1); sfx.heavy();
         sparkBurst(bm.x, bm.y, "#ffffff", 12, 1.3);
       }
     } else if (t >= T1) bm.trail.length = 0;
     at(F, T1, "catch", () => { sfx.f("block", 0.9); game.shake = 3; });
-    at(F, 2.4, "v", () => fatSay(F, "fatal"));
-    const slow = F.cutT && t < F.cutT + 0.8 ? 0.4 : 1;
-    if (F.dc) decapUpdate(F.dc, L, dt * slow, t > 2.2);
-    at(F, 2.2, "fall", () => sfx.f("f_crumble", 0.5));
+    at(F, 2.9, "v", () => fatSay(F, "fatal"));
+    const slow = F.cutT && t < F.cutT + 0.6 ? 0.45 : 1;
+    if (F.dc) decapUpdate(F.dc, L, dt * slow, F.cutT && t > F.cutT + 0.9);
+    if (F.cutT) at(F, F.cutT + 0.9, "fall", () => sfx.f("f_crumble", 0.5));
   }, draw(F) {
     const { t } = F, bm = F.bm, im = POSE_IMG.fx_boomerang;
     if (F.dc) decapDraw(F.dc, F.L);
-    if (!bm || t < 0.55 || t >= 1.95) return;
+    if (!bm || t < 0.55 || t >= 2.55) return;
     const S = 84;
     const one = (x, y, r, a) => {
       ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(r);
@@ -2248,42 +2334,39 @@ const FATALS = {
     }
   } },
 
-  akuma: { end: 4.8, fat: 2.7, run(F, dt) {                // "Hanami": un solo corte, envaina... y el rival se deshace en pétalos
-    const { W, L, t } = F;
-    W.fo.layers = [[t < 0.45 ? "base" : t < 1.1 ? "cast" : "sheathe", 1]];
-    W.fo.dx = t >= 0.45 && t < 1.1 ? W.facing * 26 * Math.sin(c01(t, 0.45, 1.1) * Math.PI) : 0;
-    L.fo.layers = [["hurt", 1]];
-    L.fo.dx = t > 0.7 && t < 2.3 ? Math.sin(t * 70) * 1.2 : 0;
-    at(F, 0.6, "cut", () => { sfx.f("f_slashes", 1); F.flash = 0.7; game.shake = 6; sparkBurst(chest(L).x, chest(L).y, "#ff6a8a", 14); });
-    at(F, 1.2, "v", () => fatSay(F, "fatal"));
-    at(F, 2.0, "sh", () => sfx.f("f_sheathe", 1));
-    at(F, 2.3, "bloom", () => {
-      const n0 = debris.length;
-      breakFighter(L, "hurt", "ash", { cols: 12, rows: 18, wind: W.facing, spread: 0.6 });
-      for (let i = n0; i < debris.length; i++) debris[i].ashCol = Math.random() < 0.5 ? "#ffb7c9" : "#ff8fb0";
-      L.fo.hide = true; sfx.f("f_twinkle", 1);
-      for (let i = 0; i < 60; i++) particles.push({ x: L.x + rnd(-40, 40), y: L.y - rnd(10, SPRITE_H * L.scale), vx: W.facing * rnd(40, 160), vy: rnd(-90, 10),
-        r: rnd(3, 7), life: 1.6, max: 1.6, kind: "glow", color: ["#ffd3dd", "#ff9fbc", "#fff1f4"][i % 3] });
+  akuma: { end: 5.8, fat: 4.0, run(F, dt) {                // "Ejecución final": katana al frente, gira sobre sí y le corta la cabeza
+    const { W, L, t } = F, f = W.facing;
+    const near = t < 0.6 ? closeIn(F, 180, dt, 360) : true;
+    if (t >= 0.6) W.fo.dy = 0;
+    at(F, 0.35, "v", () => fatSay(F, "fatal"));                   // «Ejecución... final.»
+    L.fo.layers = [["base", 1]];
+    L.fo.dx = !F.dc ? Math.sin(t * 9) * 2 : 0;
+    const S0 = 2.75, S1 = 3.1;                                       // el giro
+    const sp = c01(t, S0, S1);
+    W.fo.layers = [[t < 0.6 ? (near ? "kguard" : "walk") : t < S0 + (S1 - S0) * 0.5 ? "kguard" : t < 4.3 ? "kspin" : "sheathe", 1]];
+    W.fo.sx = t >= S0 && t < S1 ? Math.max(0.08, Math.abs(Math.cos(sp * Math.PI))) : 1;   // gira sobre sí mismo
+    W.fo.facing = t >= S0 && t < S1 && sp > 0.25 && sp < 0.75 ? -f : f;
+    at(F, S0, "spin", () => { sfx.swing(true); game.shake = 3; });
+    at(F, S0 + 0.26, "cut", () => {
+      F.flash = 0.55; game.shake = 16; sfx.f("katana", 1); sfx.f("f_slashes", 0.7); sfx.heavy();
+      F.dc = decapStart(L, f, { vx: 70, vy: -280, va: 2.6 }); L.fo.hide = true; F.cutT = t;
     });
+    const slow = F.cutT && t < F.cutT + 0.6 ? 0.45 : 1;
+    if (F.dc) decapUpdate(F.dc, L, dt * slow, F.cutT && t > F.cutT + 1.0);
+    at(F, 4.3, "sh", () => sfx.f("f_sheathe", 1));
   }, draw(F) {
-    const { W, L, t } = F;
-    const c = chest(L);
-    if (t > 0.55 && t < 1.2) {                      // el corte: media luna carmesí
-      const a = 1 - c01(t, 0.6, 1.2);
-      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a;
-      ctx.strokeStyle = "#ff4a6a"; ctx.lineWidth = 14; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.arc(c.x - W.facing * 40, c.y, 120, -0.9, 0.9); ctx.stroke();
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(c.x - W.facing * 40, c.y, 120, -0.8, 0.8); ctx.stroke();
+    const { W, L, t } = F, f = W.facing;
+    if (t > 2.75 && t < 3.5) {                                      // estela circular del giro a la altura del cuello
+      const q = c01(t, 2.75, 3.05), a = 1 - c01(t, 3.05, 3.5), cy = L.y - SPRITE_H * neckOf(L) * L.scale, R = 175;
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+      ctx.translate(W.x, cy); ctx.scale(1, 0.28);
+      for (const [lw, col, al] of [[22, "#ff3a5a", 0.3], [9, "#ffffff", 0.55], [3, "#ffffff", 1]]) {
+        ctx.strokeStyle = col; ctx.globalAlpha = al * a; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.arc(0, 0, R, Math.PI / 2, Math.PI / 2 + q * Math.PI * 2 * f, f < 0); ctx.stroke();
+      }
       ctx.restore();
     }
-    if (t > 0.7 && t < 2.3) {                       // la línea del corte queda brillando en el rival
-      ctx.save(); ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.5 + 0.5 * c01(t, 1.6, 2.3);
-      ctx.strokeStyle = "#ffd0dc"; ctx.lineWidth = 2 + 2 * c01(t, 1.8, 2.3);
-      ctx.beginPath(); ctx.moveTo(c.x - 40, c.y + 30); ctx.lineTo(c.x + 40, c.y - 30); ctx.stroke();
-      ctx.restore();
-    }
+    if (F.dc) decapDraw(F.dc, L);
   } },
 
   maca: { end: 5.4, fat: 3.6, run(F, dt) {                 // "Envuelto y con moñito": lo ata como regalo y lo manda a volar con el gancho
@@ -2613,38 +2696,55 @@ const FATALS2 = {
     ctx.restore();
   } },
 
-  maca: { line: "fatal2", end: 5.6, fat: 3.7, run(F, dt) {                 // "La horca": tres láseres, le enlaza el cuello y lo cuelga
+  maca: { line: "fatal2", end: 6.6, fat: 4.6, run(F, dt) {                 // "La horca": tres láseres, lazo al cuello, lo cuelga... y daga al corazón
     const { W, L, t } = F, f = W.facing;
     if (!F.anc) F.anc = { x: L.x - f * 10, y: -120 };
     at(F, 0.05, "las", () => sfx.f("f_twinkle", 0.6));
     const pulls = [1.45, 1.8, 2.15, 2.5];
     let pull = -1; for (let i = 0; i < pulls.length; i++) if (t >= pulls[i]) pull = i;
-    W.fo.layers = [[t < 0.35 ? "windup" : t < 0.75 ? "hookup" : t < 1.4 ? "cast" : t < 2.9 ? (pull % 2 ? "hookup" : "windup") : "win", 1]];
+    W.fo.layers = [[t < 0.35 ? "windup" : t < 0.75 ? "hookup" : t < 1.4 ? "cast" : t < 2.9 ? (pull % 2 ? "hookup" : "windup") : t < 3.15 ? "windup" : t < 3.6 ? "cast" : "win", 1]];
     at(F, 0.4, "throw", () => sfx.whip());
-    at(F, 1.05, "noose", () => { sfx.whip(); hitFx(L, "#e0c080", false); F.tight = t; });
+    at(F, 1.05, "noose", () => { sfx.whip(); F.tight = t; });
     at(F, 1.15, "v", () => fatSay(F, "fatal"));
     pulls.forEach((pt, i) => at(F, pt, "p" + i, () => { sfx.whip(); game.shake = Math.max(game.shake, 5); }));
-    // lo sube a tirones
     let dy = 0;
     for (let i = 0; i < pulls.length; i++) dy -= 52 * easeIO(c01(t, pulls[i], pulls[i] + 0.14));
     L.fo.dy = dy;
-    L.fo.pivot = SPRITE_H * 0.76;                                  // cuelga del cuello
-    if (t < 1.05) { L.fo.layers = [["base", 1]]; L.fo.rot = 0; L.fo.dx = Math.sin(t * 9) * 2; }
-    else if (t < 2.95) {                                           // patalea
-      L.fo.layers = [[Math.floor(t * 9) % 2 ? "hurt" : "hurt2", 1]]; L.fo.dx = 0;
-      L.fo.rot = 0.13 * Math.sin(t * 23) * (t > 1.4 ? 1 : 0.4);
-    } else {                                                       // queda colgando y se hamaca
-      L.fo.layers = [["hurt2", 1]];
-      const q = t - 2.95; L.fo.rot = 0.2 * Math.sin(q * 3.1) * Math.exp(-q * 0.35);
+    L.fo.pivot = SPRITE_H * neckOf(L);                              // cuelga justo del cuello
+    if (!F.bh) F.bh = bloodHeart(L);
+    if (!F.bh) return;
+    L.fo.layers = [["bh", 1]];                                      // su imagen, con la daga y la sangre pintadas encima
+    if (t < 1.05) { L.fo.rot = 0; L.fo.dx = Math.sin(t * 9) * 2; }
+    else if (t < 2.95) { L.fo.dx = 0; L.fo.rot = 0.13 * Math.sin(t * 23) * (t > 1.4 ? 1 : 0.4); L.fo.sy = 1 + 0.03 * Math.sin(t * 31); }
+    else {
+      L.fo.sy = 1;
+      const q = t - 2.95, kick = F.hitT ? 0.22 * Math.exp(-(t - F.hitT) * 3) * Math.sin((t - F.hitT) * 18) : 0;
+      L.fo.rot = 0.16 * Math.sin(q * 3.1) * Math.exp(-q * 0.35) + kick;
     }
-    at(F, 2.95, "snap", () => { sfx.heavy(); game.shake = 10; F.flash = 0.25; });
+    at(F, 2.95, "snap", () => { sfx.heavy(); game.shake = 10; });
+    // daga al corazón
+    at(F, 3.2, "dag", () => { sfx.swing(true); F.dag = { t: 3.2 }; });
+    at(F, 3.42, "hit", () => {
+      F.hitT = t; F.bh.stuck = true; F.dag = null; sfx.f("knife", 1); sfx.heavy(); game.shake = 12; F.flash = 0.2;
+      const h = heartWorld(L); for (let i = 0; i < 26; i++) F.bh.drops.push({ x: h.x, y: h.y, vx: f * rnd(-40, 260) + rnd(-60, 60), vy: rnd(-260, 40) });
+    });
+    if (F.bh.stuck) F.bh.blood = Math.min(1, F.bh.blood + dt * 0.7);
+    bloodHeartPaint(L, F.bh);
+    // gotas que caen del corazón y charco
+    if (F.bh.stuck && t < 6.2 && Math.random() < 0.45) { const h = heartWorld(L), hb = F.bh.blood; F.bh.drops.push({ x: h.x + rnd(-6, 6), y: h.y + 30 + 50 * hb, vx: rnd(-10, 10), vy: rnd(0, 40) }); }
+    for (const d of F.bh.drops) { if (d.land) continue; d.vy += 1400 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+      if (d.y >= GROUND + 2) { d.land = true; F.bh.pool = Math.min(70, F.bh.pool + 0.9); F.bh.px = F.bh.px == null ? d.x : lerp(F.bh.px, d.x, 0.05); } }
+    F.bh.drops = F.bh.drops.filter((d) => !d.land);
   }, draw(F) {
     const { W, L, t } = F, f = W.facing, s = W.scale;
-    // tres puntos láser en la frente (como el cazador de la película)
-    if (t < 1.0) {
+    if (F.bh && F.bh.pool > 1) {
+      ctx.save(); ctx.fillStyle = "#5e000a"; ctx.beginPath(); ctx.ellipse(F.bh.px, GROUND + 3, F.bh.pool, F.bh.pool * 0.15, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#9a0c1c"; ctx.beginPath(); ctx.ellipse(F.bh.px - 5, GROUND + 1, F.bh.pool * 0.55, F.bh.pool * 0.07, 0, 0, 7); ctx.fill(); ctx.restore();
+    }
+    if (F.bh) for (const d of F.bh.drops) { ctx.fillStyle = "#a8081a"; ctx.beginPath(); ctx.ellipse(d.x, d.y, 2.4, 3.6, 0, 0, 7); ctx.fill(); }
+    if (t < 1.0) {                                                   // tres puntos láser en la frente
       const h = head(L), on = Math.floor(t * 14) % 4 !== 0;
-      ctx.save(); ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = "rgba(255,20,20,.18)"; ctx.lineWidth = 1;
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = "rgba(255,20,20,.18)"; ctx.lineWidth = 1;
       for (const [ox, oy] of [[0, -7], [-6, 4], [6, 4]]) {
         ctx.beginPath(); ctx.moveTo(W.x + f * 10, W.y - SPRITE_H * 0.9 * s); ctx.lineTo(h.x + ox, h.y + oy); ctx.stroke();
         if (on) { ctx.fillStyle = "#ff2020"; ctx.beginPath(); ctx.arc(h.x + ox, h.y + oy, 2.6, 0, 7); ctx.fill();
@@ -2652,35 +2752,42 @@ const FATALS2 = {
       }
       ctx.restore();
     }
+    if (F.dag) {                                                     // la daga en vuelo
+      const q = c01(t, 3.2, 3.42), h0 = { x: W.x + f * 40 * s, y: W.y - SPRITE_H * 0.62 * s }, h1 = heartWorld(L);
+      const x = lerp(h0.x, h1.x - f * 18, q), y = lerp(h0.y, h1.y, q) - Math.sin(q * Math.PI) * 30;
+      drawDagger(x, y, f, Math.atan2(h1.y - h0.y, Math.abs(h1.x - h0.x)) * f, 1);
+    }
     if (t < 0.4) return;
     const up = W.fo.layers[0][0] === "hookup";
-    const hand = t >= 2.9 ? { x: W.x + f * 34, y: GROUND - 8 }                         // al final ata la soga en el piso
+    const hand = t >= 2.9 ? { x: W.x + f * 34, y: GROUND - 8 }
       : { x: W.x + f * (up ? 22 : 8) * s, y: W.y - SPRITE_H * (up ? 0.98 : 0.62) * s };
-    const neck = { x: L.x, y: L.y + (L.fo.dy || 0) - SPRITE_H * 0.76 * L.scale };
+    const neck = { x: L.x, y: L.y + (L.fo.dy || 0) - SPRITE_H * neckOf(L) * L.scale };
     const A = F.anc;
-    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
-    const rope = (pts) => {
-      for (const [lw, col] of [[5, "#5a3a1a"], [3, "#c8a060"]]) {
-        ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
-      }
-    };
-    if (t < 0.75) {                                                 // el gancho sube por arriba de la pantalla
+    if (t < 0.75) {
       const q = easeIO(c01(t, 0.4, 0.75)), hx = lerp(hand.x, A.x, q), hy = lerp(hand.y, A.y, q);
-      rope([hand, { x: hx, y: hy }]);
-      ctx.strokeStyle = "#cfd6de"; ctx.lineWidth = 3;
+      drawRope([hand, { x: hx, y: hy }]);
+      ctx.save(); ctx.strokeStyle = "#cfd6de"; ctx.lineWidth = 3; ctx.lineCap = "round";
       for (const a of [-0.8, 0, 0.8]) { ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.sin(a) * 12, hy - Math.cos(a) * 12); ctx.stroke(); }
-    } else {
-      rope([hand, A]);
-      // el lazo baja hasta el cuello y se cierra
-      const q = easeIO(c01(t, 0.75, 1.05)), ly = lerp(A.y + 60, neck.y, q), lx = lerp(A.x, neck.x, q);
-      const rx = F.tight ? lerp(26, 13, c01(t, F.tight, F.tight + 0.15)) : 26;
-      rope([A, { x: lx, y: ly - 8 }]);
-      for (const [lw, col] of [[5, "#5a3a1a"], [3, "#c8a060"]]) {
-        ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(lx, ly, rx, 7, 0, 0, 7); ctx.stroke();
-      }
+      ctx.restore();
+      return;
     }
-    ctx.restore();
+    if (t < 1.05) {                                                  // el lazo abierto baja desde arriba
+      const q = easeIO(c01(t, 0.75, 1.05)), ly = lerp(A.y + 60, neck.y, q), lx = lerp(A.x, neck.x, q);
+      drawRope([A, { x: lx, y: ly - 9 }]);
+      drawNoose(lx, ly, 30, 0);
+    } else {                                                         // ajustado al cuello (la soga sube por detrás de la cabeza)
+      const tight = c01(t, F.tight, F.tight + 0.15);
+      drawNoose(neck.x, neck.y, lerp(34, L.scale * 27, tight), (L.fo.rot || 0), -f);
+    }
+  }, under(F) {
+    const { W, L, t } = F, f = W.facing, s = W.scale;
+    if (t < 0.75 || !F.anc) return;
+    const up = W.fo.layers[0][0] === "hookup";
+    const hand = t >= 2.9 ? { x: W.x + f * 34, y: GROUND - 8 }
+      : { x: W.x + f * (up ? 22 : 8) * s, y: W.y - SPRITE_H * (up ? 0.98 : 0.62) * s };
+    const neck = { x: L.x, y: L.y + (L.fo.dy || 0) - SPRITE_H * neckOf(L) * L.scale };
+    drawRope([hand, F.anc]);
+    if (t >= 1.05) drawRope([F.anc, { x: neck.x, y: neck.y }]);
   } },
 };
 
@@ -3092,7 +3199,7 @@ function resolveKO(winner, byTime) {
 const FAT_INFO = {
   michiloco: [["Ojos de dos colores", "Lo convierte en piedra con la mirada y lo hace añicos."], ["Levitación", "Lo eleva girando por el aire y lo revienta con la mente."]],
   lupita:    [["Inclinate", "Lo achica con el báculo hasta guardarlo en el bolsillo."], ["Lluvia de estrellas", "Le caen estrellas del cielo hasta que se desmorona."]],
-  bruce:     [["Bumerán cortacabezas", "Lanza el bumerán, le vuela la cabeza... y lo atrapa a la vuelta."], ["Dinamita", "Le deja un cartucho encendido... y se tapa los oídos."]],
+  bruce:     [["Bumerán cortacabezas", "El bumerán da toda la vuelta... y al volver le corta la cabeza."], ["Dinamita", "Le deja un cartucho encendido... y se tapa los oídos."]],
   kai:       [["Iaido", "Desenvaina de un tirón, tajo en diagonal hacia arriba... y la cabeza vuela."], ["Corte vertical", "Salta por encima y lo parte al medio de arriba abajo."]],
   atlas:     [["Gigante", "Crece hasta tapar el cielo y lo aplasta como una estampilla."], ["Escudo bumerán", "Ida y vuelta: el escudo lo corta en rodajas."]],
   nocturna:  [["Eclipse", "Todo se oscurece, zarpazos... y sólo queda su sombra."], ["Luna de sangre", "La luna roja le cae encima y lo hace ceniza."]],
@@ -3100,8 +3207,8 @@ const FAT_INFO = {
   yubari:    [["Un solo dedo", "Un toque, tres pasos... y se hace polvo."], ["Palma de Buda", "Sin moverse: un OM que hace temblar la tierra y una palma gigante de oro que lo destroza."]],
   ratin:     [["Chiquito pero picante", "Lo deja tostado con su fuego y se vuelve ceniza."], ["Bomba de humo", "Cien cortes adentro de la nube. Nadie vio nada."]],
   yamamori:  [["A dormir", "Lo planta en la tierra a bastonazos... y brota un arbolito."], ["Jonrón", "Lo batea tan fuerte que choca contra la pantalla."]],
-  akuma:     [["Hanami", "Un solo corte, envaina... y se deshace en pétalos."], ["Cruz de acero", "Dos cortes en X: se cae en cuatro pedazos."]],
-  maca:      [["Envuelto y con moñito", "Lo ata como un regalo y lo manda a volar con el gancho."], ["La horca", "Tres láseres en la frente, le enlaza el cuello y lo cuelga a tirones."]],
+  akuma:     [["Ejecución final", "Katana al frente, un giro sobre sí mismo... y la cabeza cae chorreando."], ["Cruz de acero", "Dos cortes en X: se cae en cuatro pedazos."]],
+  maca:      [["Envuelto y con moñito", "Lo ata como un regalo y lo manda a volar con el gancho."], ["La horca", "Lo cuelga del cuello a tirones... y le clava una daga en el corazón."]],
 };
 const BRUTAL_INFO = ["Paliza total", "Una paliza de 12 golpes seguidos y el rival vuela en pedazos."];
 function fatName(id, kind) {
@@ -3502,6 +3609,7 @@ function render() {
   }   // escenario oscuro, como en MK
   for (const p of particles) if (p.kind === "dust") drawParticle(p);
   drawShadow(f1); drawShadow(f2);
+  if (FAT && FAT.def.under) FAT.def.under(FAT);                // cosas que van detrás de los luchadores
   drawFighter(f1); drawFighter(f2);
   for (const pr of projectiles) drawProjectile(pr);
   for (const p of particles) if (p.kind === "smoke") drawParticle(p);
@@ -4017,7 +4125,7 @@ const STATE_POSES = ["walk", "windup", "crouch", "jump", "block", "sweep", "fall
   "walk2", "hpunch", "hkick", "uppercut", "jumpkick", "lowpunch", "hurt2", "dizzy"];
 const POSES_MISSING = new Set(["viper_fall"]);   // la IA no lo quiso dibujar: cae girando
 const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"], STATE_POSES).map((p) => r.id + "_" + p)).filter((k) => !POSES_MISSING.has(k))
-  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang"]);       // poses de fatality
+  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin"]);       // poses de fatality
 const POSE_IMG = {};
 (function preloadPoses() {
   for (const key of POSES_AVAILABLE) {
