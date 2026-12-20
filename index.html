@@ -2146,6 +2146,17 @@ function drawHide(B, L, x, q) {
   ctx.drawImage(c, x - w / 2, GROUND + 4 - h, w, h); ctx.restore();
 }
 
+function bellyW(L, f, kneel) {                               // panza del rival (del lado de Akuma), sigue el giro del cuerpo
+  const o = L.fo || {}, s = L.scale, r = o.rot || 0, lx = -f * 18 * s, ly = -SPRITE_H * (kneel ? 0.3 : 0.44) * s;
+  return { x: L.x + (o.dx || 0) + lx * Math.cos(r) - ly * Math.sin(r), y: L.y + (o.dy || 0) + lx * Math.sin(r) + ly * Math.cos(r) };
+}
+const ATLAS_REACH = 0.42;                                     // qué tan lejos llegan sus dedos (en alturas de sprite)
+function atlasFingers(W, pose) {                             // dónde están los dedos de Atlas gigante en cada pose
+  const k = W.scale * (W.fo.sx || 1), f = W.facing;
+  return pose === "pinch" ? { x: W.x + f * SPRITE_H * ATLAS_REACH * k, y: W.y - SPRITE_H * 0.51 * k }
+       : pose === "mouth" ? { x: W.x + f * SPRITE_H * 0.09 * k, y: W.y - SPRITE_H * 0.70 * k }
+                          : { x: W.x + f * SPRITE_H * 0.31 * k, y: W.y - SPRITE_H * 0.89 * k };
+}
 /* ---- utilidades de las secuencias ---- */
 function at(F, t, name, fn) { if (F.t >= t && !F.ev[name]) { F.ev[name] = 1; fn(); } }
 function head(f) { return { x: f.x + f.facing * 14 * f.scale, y: f.y - SPRITE_H * 0.84 * f.scale }; }
@@ -2333,40 +2344,45 @@ const FATALS = {
     }
   } },
 
-  atlas: { end: 6.0, fat: 2.7, run(F, dt) {                 // "Gigante": crece hasta tapar el cielo, salta y lo deja hecho una estampilla
-    const { W, L, t } = F;
-    if (!F.x0) F.x0 = W.x;
-    at(F, 0.1, "v", () => fatSay(F, "fatal"));
-    // 1) crece (las runas brillan) — 2) salta y cae encima — 3) se baja y vuelve a su tamaño
-    const grow = easeIO(c01(t, 0.3, 1.5)) * (1 - easeIO(c01(t, 3.9, 4.5)));
-    const G = lerp(1, 2.5, grow);
+  atlas: { end: 6.6, fat: 4.2, run(F, dt) {                 // "Gigante": crece, le arranca la cabeza con dos dedos y se la come
+    const { W, L, t } = F, f = W.facing;
+    if (F.x0 == null) F.x0 = W.x;
+    const grow = easeIO(c01(t, 0.3, 1.5)) * (1 - easeIO(c01(t, 4.9, 5.5)));
+    const G = lerp(1, 2.1, grow);
     W.fo.sx = W.fo.sy = G;
-    W.fo.layers = [[t > 0.3 && t < 1.5 ? "cast" : "base", 1]];
+    W.fo.layers = [[t > 0.3 && t < 1.5 ? "cast" : t < 1.7 ? "base" : t < 2.65 ? "pinch" : t < 4.6 ? "eat" : "base", 1]];
     if (t > 0.3 && t < 1.5) { game.shake = Math.max(game.shake, 3 + 5 * grow); if (Math.random() < 0.15) spawnDust(W.x + rnd(-40, 40), GROUND, 2); }
     at(F, 0.3, "g", () => sfx.cast("wave"));
     at(F, 1.0, "g2", () => sfx.cast("wave"));
-    // salto: de su lugar hasta arriba del rival
-    if (t >= 1.7 && t < 2.35) {
-      const k = c01(t, 1.7, 2.35);
-      W.x = lerp(F.x0, L.x, easeIO(k));
-      W.fo.dy = -Math.sin(k * Math.PI) * 260 - (k < 1 ? 0 : 0);
-    } else if (t >= 2.35 && t < 3.2) { W.x = L.x; W.fo.dy = 0; }
-    else if (t >= 3.2 && t < 3.8) {                // se baja del rival
-      const k = c01(t, 3.2, 3.8);
-      W.x = lerp(L.x, F.x0, easeIO(k)); W.fo.dy = -Math.sin(k * Math.PI) * 60;
-    } else if (t >= 3.8) { W.x = F.x0; W.fo.dy = 0; }
-    at(F, 1.7, "j", () => sfx.whoosh ? sfx.whoosh() : sfx.swing(true));
-    // el rival mira para arriba temblando, y después queda chato como una estampilla
+    // se agacha y se acerca lo justo para alcanzarlo con los dedos
+    if (t >= 1.7 && t < 2.1) W.x = lerp(F.x0, clamp(L.x - f * SPRITE_H * ATLAS_REACH * W.scale * 2.1, MINX, MAXX), easeIO(c01(t, 1.7, 2.1)));
+    if (t >= 4.9) W.x = lerp(W.x, F.x0, Math.min(1, dt * 4));
     L.fo.layers = [["hurt", 1]];
-    L.fo.dx = t > 0.5 && t < 2.35 ? Math.sin(t * 60) * 2 * grow : 0;
-    at(F, 2.35, "boom", () => {
-      sfx.heavy(); sfx.f("f_pop", 1); game.shake = 24; F.flash = 0.35;
-      spawnDust(L.x, GROUND, 18); puff(L.x - 70, GROUND - 10, "#c9b89a", 8); puff(L.x + 70, GROUND - 10, "#c9b89a", 8);
+    L.fo.dx = t > 0.5 && t < 2.3 && !F.dc ? Math.sin(t * 60) * 2 * grow : 0;
+    at(F, 2.3, "pluck", () => {
+      F.dc = decapStart(L, f, { vx: 0, vy: 0, va: 0 }); F.dc.rest = true; L.fo.hide = true;
+      sfx.f("f_pop", 1); sfx.f("knife", 0.6); game.shake = 8;
     });
-    if (t >= 2.35) { const q = easeIO(c01(t, 2.35, 2.45)); L.fo.sy = lerp(1, 0.12, q); L.fo.sx = lerp(1, 1.7, q); }
-    at(F, 4.0, "shr", () => sfx.f("f_shrink", 0.9));
-    at(F, 4.7, "peel", () => sfx.f("f_ding", 0.8));
-    if (t >= 4.7) L.fo.dx = Math.sin((t - 4.7) * 9) * 3 * (1 - c01(t, 4.7, 5.4));      // tiembla un poquito, como un papel
+    if (F.dc) {
+      decapUpdate(F.dc, L, dt, t > 3.3);
+      const D = F.dc, fin = atlasFingers(W, t < 2.65 ? "pinch" : "eat");
+      if (t < 3.05) {                                                   // la cabeza va entre los dedos hasta la boca
+        const mo = atlasFingers(W, "mouth"), dq = easeIO(c01(t, 2.88, 3.05));
+        const p = t < 2.65 ? fin : t >= 2.88 ? { x: lerp(fin.x, mo.x, dq), y: lerp(fin.y, mo.y, dq) } : { x: lerp(F.hp.x, fin.x, easeIO(c01(t, 2.65, 3.0))), y: lerp(F.hp.y, fin.y, easeIO(c01(t, 2.65, 3.0))) - Math.sin(c01(t, 2.65, 3.0) * Math.PI) * 30 };
+        const lift = easeIO(c01(t, 2.3, 2.5));                              // la arranca y la levanta
+        const target = { x: lerp(D.p0.x, p.x, t < 2.65 ? lift : 1), y: lerp(D.p0.y, p.y + 10, t < 2.65 ? lift : 1) };
+        D.x = target.x - D.p0.x; D.y = target.y - D.p0.y; D.rot = Math.sin(t * 12) * 0.15; D.vx = 0;
+        if (t < 2.65) F.hp = { x: target.x, y: target.y };
+      } else { D.y = -9999; }                                           // se la comió
+    }
+    at(F, 3.05, "crunch", () => {
+      sfx.f("f_bite", 1); sfx.f("f_gulp", 0.8); game.shake = 6;
+      const m = atlasFingers(W, "mouth"); for (let i = 0; i < 18; i++) particles.push({ x: m.x, y: m.y, vx: rnd(-90, 90), vy: rnd(-120, 60), r: rnd(2, 4), life: 0.8, max: 0.8, kind: "glow", color: "#b0081a" });
+    });
+    at(F, 3.5, "v", () => fatSay(F, "fatal"));                         // «¡Mmm! Un aperitivito... ¿hay más?»
+    at(F, 4.9, "shr", () => sfx.f("f_shrink", 0.9));
+  }, draw(F) {
+    if (F.dc) decapDraw(F.dc, F.L);
   } },
 
   nocturna: { end: 5.6, fat: 4.0, run(F, dt) {              // "Eclipse": oscuridad, zarpazos, sólo queda su sombra
@@ -2898,20 +2914,51 @@ const FATALS2 = {
     ctx.save(); ctx.globalCompositeOperation = "lighter"; drawStar(x, y, 4 + 22 * Math.sin(Math.min(1, q / 0.6) * Math.PI), q * 6, "#ffffff"); ctx.restore();
   } },
 
-  akuma: { line: "fatal2", end: 4.5, fat: 2.3, run(F, dt) {                // "Cruz de acero": dos cortes en X, se cae en cuatro
-    const { W, L, t } = F;
-    at(F, 0.15, "fl", () => { F.flash = 1; W.fo.hide = true; sfx.f("f_slashes", 1); });
-    at(F, 0.55, "re", () => { W.fo.hide = false; const nx = clamp(L.x + W.facing * 140, MINX, MAXX);
-      W.x = Math.abs(nx - L.x) > 90 ? nx : L.x - W.facing * 140; W.fo.facing = W.x > L.x ? 1 : -1; F.x = 1; fatSay(F, "fatal"); });
-    W.fo.layers = [[t < 0.55 ? "base" : t < 1.6 ? "hpunch" : "sheathe", 1]];
-    L.fo.layers = [["dizzy", 1]];
-    at(F, 1.6, "sh", () => sfx.f("f_sheathe", 1));
-    at(F, 1.8, "cut", () => { breakFighter(L, "dizzy", "slice", { cols: 2, rows: 2, byCol: true }); L.fo.hide = true; F.x = 0; sfx.heavy(); game.shake = 12;
-      for (let i = 0; i < 20; i++) particles.push({ x: L.x + rnd(-60, 60), y: L.y - rnd(20, 160), vx: rnd(-40, 40), vy: rnd(-30, 20), r: rnd(3, 6), life: 1.4, max: 1.4, kind: "glow", color: "#ffb3c8" }); });
+  akuma: { line: "fatal2", end: 6.8, fat: 4.8, run(F, dt) {                // "Harakiri ajeno": le da la katana, lo obliga a clavársela y lo sostiene hasta que cae
+    const { W, L, t } = F, f = W.facing;
+    const near = t < 0.6 ? closeIn(F, 105, dt, 320) : true;
+    if (t >= 0.6 && t < 3.0) W.fo.dy = 0;
+    W.fo.layers = [[t < 0.6 ? (near ? "kguard" : "walk") : t < 1.45 ? "offer" : t < 3.0 ? "press" : t < 3.4 ? "walk" : "win", 1]];
+    if (t >= 3.0 && t < 3.4) walkTo(F, W, L.x - f * 150, 140, dt);
+    at(F, 0.65, "v", () => fatSay(F, "fatal"));
+    L.fo.layers = [[t < 2.4 ? (F.stab ? "hurt" : "dizzy") : "crouch", 1]];
+    L.fo.dx = t < 2.4 ? (F.stab ? Math.sin(t * 40) * 1.5 : Math.sin(t * 9) * 2) : 0;
+    at(F, 1.75, "stab", () => {
+      F.stab = t; F.flash = 0.2; game.shake = 12; sfx.f("knife", 1); sfx.f("katana", 0.6); sfx.heavy();
+      const b = bellyW(L, f, false); for (let i = 0; i < 26; i++) F.drops.push({ x: b.x, y: b.y, vx: -f * rnd(30, 260), vy: rnd(-220, 30) });
+    });
+    at(F, 2.4, "kneel", () => { sfx.f("land", 0.8); game.shake = 6; });
+    const fall = easeIO(c01(t, 3.4, 4.0));
+    L.fo.rot = -f * 1.42 * fall * fall;                                  // cae de cara al piso
+    at(F, 4.0, "thud", () => { sfx.heavy(); game.shake = 10; puff(L.x - f * 60, GROUND - 6, "#c9c2b8", 8); });
+    F.drops = F.drops || []; F.pool = F.pool || 0;
+    if (F.stab && t < 5.6 && Math.random() < 0.55) { const b = bellyW(L, f, t >= 2.4); F.drops.push({ x: b.x + rnd(-5, 5), y: b.y + 6, vx: rnd(-20, 20), vy: rnd(0, 40) }); }
+    for (const d of F.drops) { if (d.land) continue; d.vy += 1400 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y >= GROUND + 2) { d.land = true; F.pool = Math.min(90, F.pool + 0.6); F.px = F.px == null ? d.x : lerp(F.px, d.x, 0.05); } }
+    F.drops = F.drops.filter((d) => !d.land);
   }, draw(F) {
-    if (!F.x) return; const c = chest(F.L);
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 + Math.random() * 2;
-    for (const s of [1, -1]) { ctx.beginPath(); ctx.moveTo(c.x - 70, c.y - 80 * s); ctx.lineTo(c.x + 70, c.y + 80 * s); ctx.stroke(); }
+    const { W, L, t } = F, f = W.facing;
+    if (F.pool > 1) { ctx.save(); ctx.fillStyle = "#5e000a"; ctx.beginPath(); ctx.ellipse(F.px, GROUND + 3, F.pool, F.pool * 0.15, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#9a0c1c"; ctx.beginPath(); ctx.ellipse(F.px - 5, GROUND + 1, F.pool * 0.55, F.pool * 0.07, 0, 0, 7); ctx.fill(); ctx.restore(); }
+    for (const d of F.drops || []) { ctx.fillStyle = "#a8081a"; ctx.beginPath(); ctx.ellipse(d.x, d.y, 2.4, 3.4, 0, 0, 7); ctx.fill(); }
+    if (t < 0.7) return;
+    const kneel = t >= 2.4, b = bellyW(L, f, kneel), r = L.fo.rot || 0;
+    if (F.stab) {                                                        // mancha de sangre en la panza
+      const g = c01(t, F.stab, F.stab + 1.5);
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(r); ctx.fillStyle = "rgba(130,0,16,.85)";
+      ctx.beginPath(); ctx.ellipse(f * 8, 4, 8 + 12 * g, 6 + 16 * g, 0, 0, 7); ctx.fill();
+      ctx.fillRect(f * 8 - 3, 4, 6, 10 + 30 * g); ctx.restore();
+    }
+    // la katana: de las manos de Akuma a la panza del rival, y adentro
+    const im = POSE_IMG.fx_katana, len = 104, hgt = im ? len * im.height / im.width : 12;
+    const q = easeIO(c01(t, 0.75, 1.35)), d = easeIO(c01(t, 1.6, 2.05));
+    const hand = { x: W.x + f * 42 * W.scale, y: W.y - SPRITE_H * 0.5 * W.scale };
+    let x, y, ang;
+    if (!F.stab && t < 1.6) { x = lerp(hand.x, b.x - f * len * 0.98, q); y = lerp(hand.y, b.y, q); ang = 0; }
+    else { x = b.x - f * len * (1 - 0.5 * d); y = b.y; ang = r; }
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(ang); ctx.translate(-b.x, -b.y);
+    if (t >= 1.6) { ctx.beginPath(); ctx.rect(f > 0 ? b.x - 400 : b.x, b.y - 200, 400, 400); ctx.clip(); }      // lo que entró no se ve
+    ctx.translate(x, y); ctx.scale(f, 1);
+    if (im) ctx.drawImage(im, 0, -hgt / 2, len, hgt); else { ctx.fillStyle = "#ccd"; ctx.fillRect(0, -3, len, 6); }
     ctx.restore();
   } },
 
@@ -3364,13 +3411,13 @@ const FAT_INFO = {
   lupita:    [["Inclinate", "Lo achica con el báculo hasta guardarlo en el bolsillo."], ["Lluvia de estrellas", "Le caen estrellas del cielo hasta que se desmorona."]],
   bruce:     [["Bumerán cortacabezas", "El bumerán da toda la vuelta... y al volver le corta la cabeza."], ["Dinamita", "Le deja un cartucho encendido... y se tapa los oídos."]],
   kai:       [["Iaido", "Paso atrás, guardia baja, desenvaina en diagonal, sacude la sangre y envaina."], ["Quiebre", "Salta por encima, cae a su espalda y le quiebra el cuello con las manos."]],
-  atlas:     [["Gigante", "Crece hasta tapar el cielo y lo aplasta como una estampilla."], ["Mazazo", "Martillazo al mentón que le vuela la cabeza. «¡Uy! Perdón... se te cayó algo.»"]],
+  atlas:     [["Gigante", "Crece hasta tapar el cielo, le arranca la cabeza con dos dedos... y se la come."], ["Mazazo", "Martillazo al mentón que le vuela la cabeza. «¡Uy! Perdón... se te cayó algo.»"]],
   nocturna:  [["Eclipse", "Todo se oscurece, zarpazos... y sólo queda su sombra."], ["Luna de sangre", "La luna roja le cae encima y lo hace ceniza."]],
   viper:     [["Se lo traga entero", "Abre grande la boca y no deja ni las migas."], ["Veneno", "Una mordida venenosa lo derrite en un charco."]],
   yubari:    [["Un solo dedo", "Un toque, tres pasos... y se hace polvo."], ["Palma de Buda", "Sin moverse: un OM que hace temblar la tierra y una palma gigante de oro que lo destroza."]],
   ratin:     [["Chiquito pero picante", "Lo deja tostado con su fuego y se vuelve ceniza."], ["Bomba de humo", "Cien cortes adentro de la nube. Nadie vio nada."]],
   yamamori:  [["A dormir", "Lo planta en la tierra a bastonazos... y brota un arbolito."], ["Jonrón", "Toma el bastón como un bate... y le vuela la cabeza fuera de la cancha."]],
-  akuma:     [["Ejecución final", "«No pierdas la cabeza...» Un giro sobre sí mismo y le corta sólo la cabeza."], ["Cruz de acero", "Dos cortes en X: se cae en cuatro pedazos."]],
+  akuma:     [["Ejecución final", "«No pierdas la cabeza...» Un giro sobre sí mismo y le corta sólo la cabeza."], ["Harakiri ajeno", "«Hacelo con honor.» Le da su katana, lo obliga a clavársela y lo sostiene hasta que cae."]],
   maca:      [["Garra colgante", "La garra da una vuelta en el aire, lo engancha por la espalda y le sale por la garganta."], ["Despellejado vivo", "Lo despelleja vivo de la cabeza a los pies... y deja el cuero tirado en el piso."]],
 };
 const BRUTAL_INFO = ["Paliza total", "Una paliza de 12 golpes seguidos y el rival vuela en pedazos."];
@@ -4288,7 +4335,7 @@ const STATE_POSES = ["walk", "windup", "crouch", "jump", "block", "sweep", "fall
   "walk2", "hpunch", "hkick", "uppercut", "jumpkick", "lowpunch", "hurt2", "dizzy"];
 const POSES_MISSING = new Set(["viper_fall"]);   // la IA no lo quiso dibujar: cae girando
 const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"], STATE_POSES).map((p) => r.id + "_" + p)).filter((k) => !POSES_MISSING.has(k))
-  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin", "akuma_spin1", "akuma_spin2", "maca_dthrow", "fx_rope", "kai_iai1", "kai_iai2", "kai_chiburi", "yamamori_batready", "yamamori_batswing", "yamamori_batfollow", "atlas_shieldup", "atlas_shieldslam", "fx_shield", "maca_dskin", "atlas_hamwind", "atlas_hamup", "fx_grapple", "kai_kflip", "kai_kgrab", "kai_ksnap"]);       // poses de fatality
+  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin", "akuma_spin1", "akuma_spin2", "maca_dthrow", "fx_rope", "kai_iai1", "kai_iai2", "kai_chiburi", "yamamori_batready", "yamamori_batswing", "yamamori_batfollow", "atlas_shieldup", "atlas_shieldslam", "fx_shield", "maca_dskin", "atlas_hamwind", "atlas_hamup", "fx_grapple", "kai_kflip", "kai_kgrab", "kai_ksnap", "akuma_offer", "akuma_press", "fx_katana", "atlas_pinch", "atlas_eat"]);       // poses de fatality
 const POSE_IMG = {};
 (function preloadPoses() {
   for (const key of POSES_AVAILABLE) {
