@@ -121,7 +121,7 @@
 
 <script>
 (() => {
-const ASSET_V = 66;   // subir este número cuando cambia una imagen o un sonido, así el navegador no usa la copia vieja
+const ASSET_V = 67;   // subir este número cuando cambia una imagen o un sonido, así el navegador no usa la copia vieja
 
 "use strict";
 
@@ -2148,9 +2148,68 @@ function drawHide(B, L, x, q) {
   ctx.drawImage(c, x - w / 2, GROUND + 4 - h, w, h); ctx.restore();
 }
 
-function bellyW(L, f, kneel) {                               // panza del rival (del lado de Akuma), sigue el giro del cuerpo
-  const o = L.fo || {}, s = L.scale, r = o.rot || 0, lx = -f * 18 * s, ly = -SPRITE_H * (kneel ? 0.3 : 0.44) * s;
-  return { x: L.x + (o.dx || 0) + lx * Math.cos(r) - ly * Math.sin(r), y: L.y + (o.dy || 0) + lx * Math.sin(r) + ly * Math.cos(r) };
+function bloodTree(x, y, sc, t0) {                           // un cerezo hecho de sangre que crece desde el cuello
+  const T = { segs: [], tips: [], petals: [], ground: [], x, y, t0 };
+  let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const k = Math.min(1.2, sc / 1.4);
+  (function br(x0, y0, ang, len, w, d, ts) {
+    const x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len, dur = 0.16 + 0.05 * d;
+    const bend = (R() - 0.5) * len * 0.35;
+    T.segs.push({ x0, y0, x1, y1, cx: (x0 + x1) / 2 + Math.cos(ang + 1.57) * bend, cy: (y0 + y1) / 2 + Math.sin(ang + 1.57) * bend, w, ts, dur });
+    if (d >= 4) { T.tips.push({ x: x1, y: y1, ts: ts + dur, n: 6 + (R() * 4 | 0), r: 7 + R() * 5, rot: R() * 6 }); return; }
+    const n = d === 0 ? 3 : 2 + (R() < 0.4 ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const sp = n === 3 ? (i - 1) * 0.62 : (i ? 1 : -1) * (0.32 + R() * 0.32);
+      br(x1, y1, ang + sp + (R() - 0.5) * 0.25, len * (0.66 + R() * 0.12), w * 0.66, d + 1, ts + dur * 0.85);
+    }
+    if (d >= 2) T.tips.push({ x: x1, y: y1, ts: ts + dur, n: 4, r: 6 + R() * 3, rot: R() * 6 });
+  })(x, y, -Math.PI / 2 + 0.06, 70 * k, 13 * k, 0, t0);
+  return T;
+}
+function bloodTreeUpdate(T, t, dt) {
+  if (t >= T.t0 + 1.9 && !T.burst) {                                  // se deshoja: lluvia de pétalos
+    T.burst = true;
+    for (const p of T.tips) for (let i = 0; i < p.n * 2; i++)
+      T.petals.push({ x: p.x + rnd(-p.r, p.r), y: p.y + rnd(-p.r, p.r), vx: rnd(-50, 50), vy: rnd(5, 45), ph: rnd(0, 6), rot: rnd(0, 6), c: Math.random() < 0.5 ? "#d01632" : "#ff5a72" });
+  }
+  for (const p of T.tips) if (!T.burst && t > p.ts + 0.6 && Math.random() < dt * 2.2) {
+    T.petals.push({ x: p.x + rnd(-8, 8), y: p.y + rnd(-6, 6), vx: rnd(-25, 25), vy: rnd(15, 40), ph: rnd(0, 6), rot: rnd(0, 6), c: Math.random() < 0.5 ? "#d01632" : "#ff5a72" });
+  }
+  for (const q of T.petals) {
+    q.ph += dt * 3; q.y += q.vy * dt; q.x += (q.vx + Math.sin(q.ph) * 30) * dt; q.rot += dt * 2.5;
+    if (q.y >= GROUND + 2) { q.dead = true; if (T.ground.length < 140) T.ground.push({ x: q.x, y: GROUND + rnd(-2, 4), rot: q.rot, c: q.c }); }
+  }
+  T.petals = T.petals.filter((q) => !q.dead);
+}
+function bloodTreeDraw(T, t) {
+  ctx.save(); ctx.lineCap = "round";
+  const fade = 1 - c01(t, T.t0 + 1.9, T.t0 + 2.6);                     // al deshojarse, el tronco de sangre se escurre
+  for (const [col, wk, a] of [["#5a000c", 1, 1], ["#b0081f", 0.45, 0.9]]) {
+    ctx.strokeStyle = col; ctx.globalAlpha = a * fade;
+    for (const g of T.segs) {
+      const q = c01(t, g.ts, g.ts + g.dur); if (q <= 0) continue;
+      ctx.lineWidth = Math.max(1, g.w * wk);
+      ctx.beginPath(); ctx.moveTo(g.x0, g.y0);
+      if (q >= 1) ctx.quadraticCurveTo(g.cx, g.cy, g.x1, g.y1);
+      else { const u = q, mx = lerp(g.x0, g.cx, u), my = lerp(g.y0, g.cy, u), ex = lerp(mx, lerp(g.cx, g.x1, u), u), ey = lerp(my, lerp(g.cy, g.y1, u), u); ctx.quadraticCurveTo(mx, my, ex, ey); }
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  for (const p of T.tips) {                                         // flores: racimos de pétalos rojos
+    const q = easeIO(c01(t, p.ts, p.ts + 0.45)) * (1 - easeIO(c01(t, T.t0 + 1.9, T.t0 + 2.3))); if (q <= 0) continue;
+    for (let i = 0; i < p.n; i++) {
+      const a = p.rot + i * 2.4, d = p.r * 0.9 * q, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d * 0.8, r = p.r * q * (0.7 + (i % 3) * 0.15);
+      ctx.fillStyle = i % 3 === 0 ? "#8c0016" : i % 3 === 1 ? "#d01632" : "#ff5a72";
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, a, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = "#ffd0d8"; ctx.beginPath(); ctx.arc(p.x, p.y, 1.8 * q, 0, 7); ctx.fill();
+  }
+  for (const q of T.ground.concat(T.petals)) {                      // pétalos cayendo y en el piso
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.fillStyle = q.c;
+    ctx.beginPath(); ctx.ellipse(0, 0, 4, 2.4, 0, 0, 7); ctx.fill(); ctx.restore();
+  }
+  ctx.restore();
 }
 const ATLAS_REACH = 0.42;                                     // qué tan lejos llegan sus dedos (en alturas de sprite)
 function atlasFingers(W, pose) {                             // dónde están los dedos de Atlas gigante en cada pose
@@ -2916,52 +2975,45 @@ const FATALS2 = {
     ctx.save(); ctx.globalCompositeOperation = "lighter"; drawStar(x, y, 4 + 22 * Math.sin(Math.min(1, q / 0.6) * Math.PI), q * 6, "#ffffff"); ctx.restore();
   } },
 
-  akuma: { line: "fatal2", end: 6.8, fat: 4.8, run(F, dt) {                // "Harakiri ajeno": le da la katana, lo obliga a clavársela y lo sostiene hasta que cae
+  akuma: { line: "fatal2", end: 7.0, fat: 5.0, run(F, dt) {                // "Cerezo de sangre": un solo corte; del cuello brota un cerezo de sangre
     const { W, L, t } = F, f = W.facing;
-    const near = t < 0.6 ? closeIn(F, 105, dt, 320) : true;
-    if (t >= 0.6 && t < 3.0) W.fo.dy = 0;
-    W.fo.layers = [[t < 0.6 ? (near ? "kguard" : "walk") : t < 1.45 ? "offer" : t < 3.0 ? "press" : t < 3.4 ? "walk" : "win", 1]];
-    if (t >= 3.0 && t < 3.4) walkTo(F, W, L.x - f * 150, 140, dt);
-    at(F, 0.65, "v", () => fatSay(F, "fatal"));
-    L.fo.layers = [[t < 2.4 ? (F.stab ? "hurt" : "dizzy") : "crouch", 1]];
-    L.fo.dx = t < 2.4 ? (F.stab ? Math.sin(t * 40) * 1.5 : Math.sin(t * 9) * 2) : 0;
-    at(F, 1.75, "stab", () => {
-      F.stab = t; F.flash = 0.2; game.shake = 12; sfx.f("knife", 1); sfx.f("katana", 0.6); sfx.heavy();
-      const b = bellyW(L, f, false); for (let i = 0; i < 26; i++) F.drops.push({ x: b.x, y: b.y, vx: -f * rnd(30, 260), vy: rnd(-220, 30) });
+    const near = t < 0.7 ? closeIn(F, 250, dt, 320) : true;
+    if (t >= 0.7) W.fo.dy = 0;
+    if (F.x0 == null && t >= 0.95) F.x0 = W.x;
+    at(F, 0.95, "dash", () => {                                         // pasa como un rayo y queda de espaldas, atrás del rival
+      W.x = clamp(L.x + f * 140, MINX, MAXX); F.flash = 0.15; game.shake = 6;
+      sfx.f("katana", 1); sfx.swing(true); F.dashT = t;
     });
-    at(F, 2.4, "kneel", () => { sfx.f("land", 0.8); game.shake = 6; });
-    const fall = easeIO(c01(t, 3.4, 4.0));
-    L.fo.rot = -f * 1.42 * fall * fall;                                  // cae de cara al piso
-    at(F, 4.0, "thud", () => { sfx.heavy(); game.shake = 10; puff(L.x - f * 60, GROUND - 6, "#c9c2b8", 8); });
-    F.drops = F.drops || []; F.pool = F.pool || 0;
-    if (F.stab && t < 5.6 && Math.random() < 0.55) { const b = bellyW(L, f, t >= 2.4); F.drops.push({ x: b.x + rnd(-5, 5), y: b.y + 6, vx: rnd(-20, 20), vy: rnd(0, 40) }); }
-    for (const d of F.drops) { if (d.land) continue; d.vy += 1400 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y >= GROUND + 2) { d.land = true; F.pool = Math.min(90, F.pool + 0.6); F.px = F.px == null ? d.x : lerp(F.px, d.x, 0.05); } }
-    F.drops = F.drops.filter((d) => !d.land);
+    W.fo.layers = [[t < 0.7 ? (near ? "kguard" : "walk") : t < 0.95 ? "kguard" : t < 1.9 ? "kspin" : "sheathe", 1]];
+    at(F, 2.3, "click", () => sfx.f("f_sheathe", 1));
+    L.fo.layers = [["base", 1]];
+    L.fo.dx = t < 0.95 ? Math.sin(t * 9) * 2 : 0;
+    at(F, 2.35, "bloom", () => {                                        // recién al enfundar, la cabeza se separa y brota el árbol
+      F.dc = decapStart(L, -f, { vx: 35, vy: -40, va: 1.2 }); L.fo.hide = true;
+      F.tree = bloodTree(F.dc.p0.x, F.dc.p0.y, L.scale, t);
+      game.shake = 8; sfx.f("f_slashes", 0.5); sfx.heavy();
+    });
+    if (F.dc) decapUpdate(F.dc, L, dt, t > 4.2);
+    at(F, 3.5, "v", () => fatSay(F, "fatal"));                         // «Hasta la sangre... es bella.»
+    if (F.tree) bloodTreeUpdate(F.tree, t, dt);
   }, draw(F) {
     const { W, L, t } = F, f = W.facing;
-    if (F.pool > 1) { ctx.save(); ctx.fillStyle = "#5e000a"; ctx.beginPath(); ctx.ellipse(F.px, GROUND + 3, F.pool, F.pool * 0.15, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = "#9a0c1c"; ctx.beginPath(); ctx.ellipse(F.px - 5, GROUND + 1, F.pool * 0.55, F.pool * 0.07, 0, 0, 7); ctx.fill(); ctx.restore(); }
-    for (const d of F.drops || []) { ctx.fillStyle = "#a8081a"; ctx.beginPath(); ctx.ellipse(d.x, d.y, 2.4, 3.4, 0, 0, 7); ctx.fill(); }
-    if (t < 0.7) return;
-    const kneel = t >= 2.4, b = bellyW(L, f, kneel), r = L.fo.rot || 0;
-    if (F.stab) {                                                        // mancha de sangre en la panza
-      const g = c01(t, F.stab, F.stab + 1.5);
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(r); ctx.fillStyle = "rgba(130,0,16,.85)";
-      ctx.beginPath(); ctx.ellipse(f * 8, 4, 8 + 12 * g, 6 + 16 * g, 0, 0, 7); ctx.fill();
-      ctx.fillRect(f * 8 - 3, 4, 6, 10 + 30 * g); ctx.restore();
+    if (F.dashT && t < F.dashT + 0.5) {                                 // estela del corte al pasar
+      const a = 1 - c01(t, F.dashT, F.dashT + 0.5), y = L.y - SPRITE_H * neckOf(L) * L.scale;
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+      for (const [lw, col, al] of [[14, "#ff3a5a", 0.25], [5, "#ffffff", 0.5], [1.5, "#ffffff", 1]]) {
+        ctx.strokeStyle = col; ctx.globalAlpha = al * a; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.moveTo(F.x0 - f * 40, y); ctx.lineTo(W.x + f * 30, y); ctx.stroke();
+      }
+      ctx.restore();
     }
-    // la katana: de las manos de Akuma a la panza del rival, y adentro
-    const im = POSE_IMG.fx_katana, len = 104, hgt = im ? len * im.height / im.width : 12;
-    const q = easeIO(c01(t, 0.75, 1.35)), d = easeIO(c01(t, 1.6, 2.05));
-    const hand = { x: W.x + f * 42 * W.scale, y: W.y - SPRITE_H * 0.5 * W.scale };
-    let x, y, ang;
-    if (!F.stab && t < 1.6) { x = lerp(hand.x, b.x - f * len * 0.98, q); y = lerp(hand.y, b.y, q); ang = 0; }
-    else { x = b.x - f * len * (1 - 0.5 * d); y = b.y; ang = r; }
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(ang); ctx.translate(-b.x, -b.y);
-    if (t >= 1.6) { ctx.beginPath(); ctx.rect(f > 0 ? b.x - 400 : b.x, b.y - 200, 400, 400); ctx.clip(); }      // lo que entró no se ve
-    ctx.translate(x, y); ctx.scale(f, 1);
-    if (im) ctx.drawImage(im, 0, -hgt / 2, len, hgt); else { ctx.fillStyle = "#ccd"; ctx.fillRect(0, -3, len, 6); }
-    ctx.restore();
+    if (F.dashT && !F.dc) {                                             // la línea fina del corte en el cuello, esperando
+      const y = L.y - SPRITE_H * neckOf(L) * L.scale, w = 26 * L.scale;
+      ctx.save(); ctx.strokeStyle = "#c0001a"; ctx.globalAlpha = 0.8 * c01(t, 1.3, 2.2); ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(L.x - w, y + 2); ctx.lineTo(L.x + w, y - 2); ctx.stroke(); ctx.restore();
+    }
+    if (F.dc) decapDraw(F.dc, L);
+    if (F.tree) bloodTreeDraw(F.tree, t);
   } },
 
   maca: { line: "fatal2", end: 8.2, fat: 6.2, run(F, dt) {                 // "Despellejado vivo": lo despelleja con el cuchillo, parado y temblando
@@ -3419,7 +3471,7 @@ const FAT_INFO = {
   yubari:    [["Un solo dedo", "Un toque, tres pasos... y se hace polvo."], ["Palma de Buda", "Sin moverse: un OM que hace temblar la tierra y una palma gigante de oro que lo destroza."]],
   ratin:     [["Chiquito pero picante", "Lo deja tostado con su fuego y se vuelve ceniza."], ["Bomba de humo", "Cien cortes adentro de la nube. Nadie vio nada."]],
   yamamori:  [["A dormir", "Lo planta en la tierra a bastonazos... y brota un arbolito."], ["Jonrón", "Toma el bastón como un bate... y le vuela la cabeza fuera de la cancha."]],
-  akuma:     [["Ejecución final", "«No pierdas la cabeza...» Un giro sobre sí mismo y le corta sólo la cabeza."], ["Harakiri ajeno", "«Hacelo con honor.» Le da su katana, lo obliga a clavársela y lo sostiene hasta que cae."]],
+  akuma:     [["Ejecución final", "«No pierdas la cabeza...» Un giro sobre sí mismo y le corta sólo la cabeza."], ["Cerezo de sangre", "Un solo corte. Al enfundar, del cuello brota un cerezo de sangre… «Hasta la sangre es bella.»"]],
   maca:      [["Garra colgante", "La garra da una vuelta en el aire, lo engancha por la espalda y le sale por la garganta."], ["Despellejado vivo", "Lo despelleja vivo de la cabeza a los pies... y deja el cuero tirado en el piso."]],
 };
 const BRUTAL_INFO = ["Paliza total", "Una paliza de 12 golpes seguidos y el rival vuela en pedazos."];
@@ -4337,7 +4389,7 @@ const STATE_POSES = ["walk", "windup", "crouch", "jump", "block", "sweep", "fall
   "walk2", "hpunch", "hkick", "uppercut", "jumpkick", "lowpunch", "hurt2", "dizzy"];
 const POSES_MISSING = new Set(["viper_fall"]);   // la IA no lo quiso dibujar: cae girando
 const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"], STATE_POSES).map((p) => r.id + "_" + p)).filter((k) => !POSES_MISSING.has(k))
-  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin", "akuma_spin1", "akuma_spin2", "maca_dthrow", "fx_rope", "kai_iai1", "kai_iai2", "kai_chiburi", "yamamori_batready", "yamamori_batswing", "yamamori_batfollow", "atlas_shieldup", "atlas_shieldslam", "fx_shield", "maca_dskin", "atlas_hamwind", "atlas_hamup", "fx_grapple", "kai_kflip", "kai_kgrab", "kai_ksnap", "akuma_offer", "akuma_press", "fx_katana", "atlas_pinch", "atlas_eat"]);       // poses de fatality
+  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin", "akuma_spin1", "akuma_spin2", "maca_dthrow", "fx_rope", "kai_iai1", "kai_iai2", "kai_chiburi", "yamamori_batready", "yamamori_batswing", "yamamori_batfollow", "atlas_shieldup", "atlas_shieldslam", "fx_shield", "maca_dskin", "atlas_hamwind", "atlas_hamup", "fx_grapple", "kai_kflip", "kai_kgrab", "kai_ksnap", "atlas_pinch", "atlas_eat"]);       // poses de fatality
 const POSE_IMG = {};
 (function preloadPoses() {
   for (const key of POSES_AVAILABLE) {
