@@ -756,12 +756,14 @@ function tapScreen(p) {
   const sc = game.scene;
   if (sc === "title") {
     for (let i = 0; i < MENU.length; i++) {
-      const y = 312 + i * 38;
+      const y = MENU_Y0 + i * MENU_ROW;
       if (p.y > y - 28 && p.y < y + 12 && Math.abs(p.x - W / 2) < 260) { game.menuSel = i; pressed["Enter"] = true; }
     }
     return true;
   }
   if (sc === "controls") { game.scene = "title"; sfx.ui(); return true; }
+  if (sc === "fatlist") { tapFatList(p); return true; }
+  if (sc === "fight" && game.gallery) { pressed["Enter"] = true; return true; }
   if (sc === "select") {                           // primer toque marca, segundo toque elige
     const cell = SEL_CELL, i = gridHit(p, (W - cell * GRID_COLS) / 2, 70, cell, ROSTER.length);
     if (i < 0) return true;
@@ -1580,7 +1582,7 @@ const PAUSE_Y0 = 250, PAUSE_ROW = 46;
 function goTitle() {
   music.stop(); music.menu(); music.setDuck(false);
   try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch (e) {}
-  game.paused = false; game.scene = "title"; game.sceneT = 0; game.story = null;
+  game.paused = false; game.scene = "title"; game.sceneT = 0; game.story = null; game.gallery = null;
 }
 function pauseAction(i) {
   sfx.round();
@@ -1590,6 +1592,7 @@ function pauseAction(i) {
   else goTitle();
 }
 function endRound(winner) {
+  if (game.gallery) { endFatalDemo(); return; }
   game.roundState = "done";
   if (winner === 1) game.wins[0]++;
   else if (winner === 2) game.wins[1]++;
@@ -2532,7 +2535,7 @@ function startFatal(W_, L_, fin, kind = 1) {
   W_.facing = L_.x >= W_.x ? 1 : -1; L_.facing = -W_.facing;
   W_.fo = { layers: [["base", 1]] }; L_.fo = { layers: [["hurt", 1]] };
   L_.y = GROUND; W_.y = GROUND;
-  FAT = { W: W_, L: L_, def, t: 0, ev: {}, dim: 0 };
+  FAT = { W: W_, L: L_, def, t: 0, ev: {}, dim: 0, name: fatName(id, kind) };
   fin.after = def.end;
   game.announce = ""; game.annTimer = 0;
   stopMusic(0.4);
@@ -2658,6 +2661,7 @@ function update(dt) {
   game.sceneT += dt;
   if (game.scene === "title") return updateTitle();
   if (game.scene === "controls") return updateControls();
+  if (game.scene === "fatlist") return updateFatList();
   if (game.scene === "select") return updateSelect();
   if (game.scene === "stageselect") return updateStageSelect();
   if (/^(storyintro|ladder|continue|storyend)$/.test(game.scene)) return updateStory();
@@ -2696,6 +2700,7 @@ function update(dt) {
   }
 
   // ---------- FIGHT ----------
+  if (game.gallery && (pressed["Escape"] || (game.finish && game.finish.t > 0.5 && FAT && FAT.t > 0.6 && anyConfirm()))) { endFatalDemo(); return; }
   if (pressed["Escape"] && !game.paused) { game.paused = true; game.pauseSel = 0; music.setDuck(true); return; }
   if (pressed["KeyP"]) { game.paused = !game.paused; game.pauseSel = 0; music.setDuck(game.paused); }
   if (game.paused) {
@@ -2896,11 +2901,265 @@ function resolveKO(winner, byTime) {
   if (winner === 2 && f1.hp > 0) { f1.ko = true; f1.state = "ko"; f1.vy = -220; }
 }
 
+/* ============================================================ SALA DE FATALITIES (menú) */
+const FAT_INFO = {
+  michiloco: [["Ojos de dos colores", "Lo convierte en piedra con la mirada y lo hace añicos."], ["Levitación", "Lo eleva girando por el aire y lo revienta con la mente."]],
+  lupita:    [["Inclinate", "Lo achica con el báculo hasta guardarlo en el bolsillo."], ["Lluvia de estrellas", "Le caen estrellas del cielo hasta que se desmorona."]],
+  bruce:     [["Latigazo al cielo", "Lo enlaza con la cuerda, lo revolea y lo manda a volar."], ["Dinamita", "Le deja un cartucho encendido... y se tapa los oídos."]],
+  kai:       [["Mil cortes", "Pasa como un rayo, envaina... y el rival se desarma."], ["Corte vertical", "Salta por encima y lo parte al medio de arriba abajo."]],
+  atlas:     [["Gigante", "Crece hasta tapar el cielo y lo aplasta como una estampilla."], ["Escudo bumerán", "Ida y vuelta: el escudo lo corta en rodajas."]],
+  nocturna:  [["Eclipse", "Todo se oscurece, zarpazos... y sólo queda su sombra."], ["Luna de sangre", "La luna roja le cae encima y lo hace ceniza."]],
+  viper:     [["Se lo traga entero", "Abre grande la boca y no deja ni las migas."], ["Veneno", "Una mordida venenosa lo derrite en un charco."]],
+  yubari:    [["Un solo dedo", "Un toque, tres pasos... y se hace polvo."], ["Palma de los mil años", "Una palma suave que lo deshace en arena."]],
+  ratin:     [["Chiquito pero picante", "Lo deja tostado con su fuego y se vuelve ceniza."], ["Bomba de humo", "Cien cortes adentro de la nube. Nadie vio nada."]],
+  yamamori:  [["A dormir", "Lo planta en la tierra a bastonazos... y brota un arbolito."], ["Jonrón", "Lo batea tan fuerte que choca contra la pantalla."]],
+  akuma:     [["Hanami", "Un solo corte, envaina... y se deshace en pétalos."], ["Cruz de acero", "Dos cortes en X: se cae en cuatro pedazos."]],
+  maca:      [["Envuelto y con moñito", "Lo ata como un regalo y lo manda a volar con el gancho."], ["Lazo y pa' arriba", "Lo enlaza, lo tira al cielo y cae hecho pedazos."]],
+};
+const BRUTAL_INFO = ["Paliza total", "Una paliza de 12 golpes seguidos y el rival vuela en pedazos."];
+function fatName(id, kind) {
+  if (kind === "b") return BRUTAL_INFO[0];
+  const inf = FAT_INFO[id]; return inf ? inf[kind === 2 ? 1 : 0][0] : "";
+}
+const FL_KINDS = [1, 2, "b"];
+const FL = { ox: 26, oy: 110, cell: 82, cx: 572, cw: 364, cy: 98, ch: 118, cg: 12 };
+function openFatList() {
+  game.scene = "fatlist"; game.sceneT = 0;
+  if (!game.fl) game.fl = { cur: 0, row: 0 };
+}
+function fatInput(kind) {
+  if (IS_TOUCH) return kind === "b" ? "botón BLOQUEO" : kind === 2 ? "botón ESP 2" : "botón ESPECIAL";
+  return "tecla " + keyLabel(kind === "b" ? MAP1.block : kind === 2 ? MAP1.special2 : MAP1.special);
+}
+function updateFatList() {
+  music.menu();
+  const fl = game.fl, n = ROSTER.length;
+  if (pressed["Escape"] || pressed["Backspace"]) { sfx.ui(); goTitle(); return; }
+  if (pressed[MAP1.left] || pressed["KeyA"]) { fl.cur = (fl.cur + n - 1) % n; sfx.ui(); }
+  if (pressed[MAP1.right] || pressed["KeyD"]) { fl.cur = (fl.cur + 1) % n; sfx.ui(); }
+  if (pressed[MAP1.up] || pressed["KeyW"]) { fl.row = (fl.row + 2) % 3; sfx.ui(); }
+  if (pressed[MAP1.down] || pressed["KeyS"]) { fl.row = (fl.row + 1) % 3; sfx.ui(); }
+  if (!IS_TOUCH && (pressed["Enter"] || pressed["Space"] || pressed["KeyF"] || pressed[MAP1.punch])) playFatalDemo(ROSTER[fl.cur].id, FL_KINDS[fl.row]);
+}
+function tapFatList(p) {
+  const fl = game.fl;
+  const i = (() => {
+    const c = Math.floor((p.x - FL.ox) / FL.cell), r = Math.floor((p.y - FL.oy) / FL.cell);
+    return c >= 0 && c < 4 && r >= 0 && r < 3 ? r * 4 + c : -1;
+  })();
+  if (i >= 0 && i < ROSTER.length) { if (fl.cur !== i) { fl.cur = i; sfx.ui(); } return; }
+  for (let r = 0; r < 3; r++) {
+    const y = FL.cy + r * (FL.ch + FL.cg);
+    if (p.x > FL.cx && p.x < FL.cx + FL.cw && p.y > y && p.y < y + FL.ch) {
+      sfx.round(); fl.row = r; playFatalDemo(ROSTER[fl.cur].id, FL_KINDS[r]); return;
+    }
+  }
+}
+/* demo: arma la pelea ya terminada y arranca el remate elegido */
+function playFatalDemo(id, kind) {
+  const c1 = byId(id), pool = ROSTER.filter((c) => c.id !== id), c2 = pool[(Math.random() * pool.length) | 0];
+  sfx.round();
+  game.gallery = { kind };
+  game.mode = 1; game.story = null; game.paused = false;
+  game.pick1 = c1.id; game.pick2 = c2.id;
+  game.stage = STAGES[(Math.random() * STAGES.length) | 0];
+  game.round = 3; game.wins = [1, 1];
+  game.f1 = new Fighter(c1, 400, 1, false);
+  game.f2 = new Fighter(c2, 560, -1, true);
+  game.f2.hp = 0;
+  game.timer = ROUND_TIME;
+  game.scene = "fight"; game.sceneT = 0;
+  projectiles = []; particles = []; debris = []; FAT = null;
+  game.redFlash = 0; game.callout = null; game.shake = 0;
+  game.roundState = "finish";
+  game.finish = { t: 0, winner: 1, done: false, after: 0, fatality: false };
+  game.announce = ""; game.annTimer = 0;
+  doFatality(game.f1, game.f2, game.finish, kind);
+}
+function endFatalDemo() {
+  game.gallery = null; FAT = null; debris = []; particles = [];
+  music.stop(); music.setDuck(false);
+  game.scene = "fatlist"; game.sceneT = 0;
+}
+
+/* --- dibujo de la sala --- */
+function bloodTitle(text, x, y, size, t, drips) {
+  ctx.save();
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.font = `900 ${size}px Impact, "Arial Black", sans-serif`;
+  const w = ctx.measureText(text).width;
+  if (drips) {                                         // gotas que chorrean de las letras
+    ctx.fillStyle = "#8a0008";
+    for (let i = 0; i < 14; i++) {
+      const s = Math.sin(i * 91.7) * 0.5 + 0.5, s2 = Math.sin(i * 37.3) * 0.5 + 0.5;
+      const dx = x - w / 2 + 8 + (w - 16) * ((i + s * 0.6) / 14);
+      const len = Math.min(t * (30 + s2 * 50), 10 + s2 * size * 0.45);
+      const dw = 2.5 + s * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(dx - dw, y - size * 0.12);
+      ctx.lineTo(dx - dw * 0.6, y + len - dw);
+      ctx.arc(dx, y + len - dw, dw * 0.9, Math.PI, 0, true);
+      ctx.lineTo(dx + dw, y - size * 0.12);
+      ctx.fill();
+    }
+  }
+  const g = ctx.createLinearGradient(0, y - size * 0.85, 0, y + 4);
+  g.addColorStop(0, "#fff2c2"); g.addColorStop(0.35, "#ff9a3a"); g.addColorStop(0.6, "#e0141c"); g.addColorStop(1, "#5a0004");
+  ctx.lineJoin = "round";
+  ctx.shadowColor = "rgba(255,30,0,.75)"; ctx.shadowBlur = size * 0.4;
+  ctx.lineWidth = Math.max(4, size * 0.1); ctx.strokeStyle = "#160000";
+  ctx.strokeText(text, x, y);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = g; ctx.fillText(text, x, y);
+  ctx.globalAlpha = 0.5; ctx.lineWidth = 1.2; ctx.strokeStyle = "#ffe0a0";   // brillo metálico del borde
+  ctx.strokeText(text, x, y - 1);
+  ctx.restore();
+}
+function drawEmbers(t, n, alpha) {
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < n; i++) {
+    const sp = 0.5 + ((i * 7) % 5) / 5;
+    const x = ((i * 97.3 + Math.sin(t * 0.9 + i) * 30 + t * 14 * ((i % 3) - 1)) % W + W) % W;
+    const y = H - ((t * 46 * sp + i * 53.7) % (H + 40)) + 20;
+    const r = 1.2 + (i % 4) * 0.7;
+    const a = alpha * (0.35 + 0.65 * Math.abs(Math.sin(t * 3 + i)));
+    ctx.fillStyle = `rgba(255,${90 + (i % 5) * 25},30,${a})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawFatList() {
+  const t = game.sceneT, fl = game.fl, ch = ROSTER[fl.cur];
+  // fondo: cripta roja con niebla
+  const g = ctx.createRadialGradient(W * 0.45, H * 0.55, 40, W * 0.45, H * 0.55, W * 0.75);
+  g.addColorStop(0, "#3a0a10"); g.addColorStop(0.55, "#16050a"); g.addColorStop(1, "#050206");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = "#ff3040";
+  for (let i = 0; i < 5; i++) {
+    const x = ((t * (12 + i * 5) + i * 230) % (W + 400)) - 200;
+    ctx.beginPath(); ctx.ellipse(x, H - 40 - i * 18, 260, 30, 0, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  drawEmbers(t, 34, 0.7);
+
+  bloodTitle("FATALITIES", W / 2, 62, 50, 6, true);
+  ctx.textAlign = "center"; ctx.fillStyle = "#c9a0a6"; ctx.font = "13px monospace";
+  ctx.fillText("2 fatalities y 1 brutality por luchador · se hacen en FINISH HIM", W / 2, 86);
+
+  // grilla de luchadores
+  for (let i = 0; i < ROSTER.length; i++) {
+    const x = FL.ox + (i % 4) * FL.cell, y = FL.oy + ((i / 4) | 0) * FL.cell, sel = i === fl.cur;
+    ctx.fillStyle = sel ? "#4a0c14" : "#150a10"; roundRect(x + 3, y + 3, FL.cell - 6, FL.cell - 6, 8); ctx.fill();
+    ctx.save(); ctx.beginPath(); roundRect(x + 3, y + 3, FL.cell - 6, FL.cell - 6, 8); ctx.clip();
+    ctx.translate(x + FL.cell / 2, y + FL.cell - 10); ctx.scale(0.29, 0.29);
+    drawFighter(puppet(ROSTER[i], 1, t + i));
+    ctx.restore();
+    ctx.fillStyle = sel ? "#fff" : "#a99"; ctx.font = "9px monospace"; ctx.textAlign = "center";
+    ctx.fillText(ROSTER[i].name.toUpperCase(), x + FL.cell / 2, y + FL.cell - 3);
+    if (sel) {
+      ctx.save(); ctx.shadowColor = "#ff2a2a"; ctx.shadowBlur = 12; ctx.strokeStyle = "#ff3b3b"; ctx.lineWidth = 3;
+      roundRect(x + 2, y + 2, FL.cell - 4, FL.cell - 4, 9); ctx.stroke(); ctx.restore();
+    }
+  }
+
+  // luchador elegido, grande, con foco
+  const bx = 455, sg = ctx.createRadialGradient(bx, GROUND - 120, 10, bx, GROUND - 120, 220);
+  sg.addColorStop(0, "rgba(255,80,60,.28)"); sg.addColorStop(1, "rgba(255,80,60,0)");
+  ctx.fillStyle = sg; ctx.fillRect(bx - 240, 100, 480, 440);
+  ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.ellipse(bx, GROUND + 4, 80, 12, 0, 0, 7); ctx.fill(); ctx.restore();
+  drawBigBust(ch, bx, GROUND, 1, t);
+  ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "bold 22px monospace";
+  ctx.fillText(ch.name.toUpperCase(), FL.ox + FL.cell * 2, FL.oy + FL.cell * 3 + 34);
+  ctx.fillStyle = "#c9a0a6"; ctx.font = "12px monospace";
+  ctx.fillText(ch.tag, FL.ox + FL.cell * 2, FL.oy + FL.cell * 3 + 54);
+
+  // tarjetas de los remates
+  for (let r = 0; r < 3; r++) {
+    const kind = FL_KINDS[r], y = FL.cy + r * (FL.ch + FL.cg), sel = r === fl.row;
+    const info = kind === "b" ? BRUTAL_INFO : FAT_INFO[ch.id][r];
+    const col = kind === "b" ? "#ff8a1a" : "#ff2a3a";
+    ctx.save();
+    if (sel) { ctx.shadowColor = col; ctx.shadowBlur = 18; }
+    const cg = ctx.createLinearGradient(FL.cx, y, FL.cx + FL.cw, y + FL.ch);
+    cg.addColorStop(0, sel ? "#3d0a12" : "#1a0a0f"); cg.addColorStop(1, sel ? "#1c0508" : "#0e0609");
+    ctx.fillStyle = cg; roundRect(FL.cx, y, FL.cw, FL.ch, 10); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = sel ? col : "#4a1a22"; ctx.lineWidth = sel ? 2.5 : 1.5;
+    roundRect(FL.cx, y, FL.cw, FL.ch, 10); ctx.stroke();
+    ctx.restore();
+    ctx.textAlign = "left";
+    ctx.fillStyle = col; ctx.font = "bold 12px monospace";
+    ctx.fillText(kind === "b" ? "BRUTALITY" : "FATALITY " + (r + 1), FL.cx + 16, y + 22);
+    ctx.fillStyle = "#fff"; ctx.font = `900 24px Impact, "Arial Black", sans-serif`;
+    ctx.fillText(info[0].toUpperCase(), FL.cx + 16, y + 50);
+    ctx.fillStyle = "#d8c0c4"; ctx.font = "12px monospace";
+    wrapLeft(info[1], FL.cx + 16, y + 72, FL.cw - 120, 15);
+    ctx.fillStyle = "#9a7f85"; ctx.font = "11px monospace";
+    ctx.fillText("FINISH HIM → " + fatInput(kind), FL.cx + 16, y + FL.ch - 10);
+    // botón VER
+    const vx = FL.cx + FL.cw - 92, vy = y + FL.ch / 2 - 18;
+    ctx.fillStyle = sel ? col : "#3a1218"; roundRect(vx, vy, 78, 36, 18); ctx.fill();
+    ctx.fillStyle = sel ? "#1a0000" : "#e8c8cc"; ctx.font = "bold 14px monospace"; ctx.textAlign = "center";
+    ctx.fillText("▶ VER", vx + 39, vy + 23);
+  }
+
+  ctx.textAlign = "center"; ctx.fillStyle = "#8a6f75"; ctx.font = "12px monospace";
+  ctx.fillText(IS_TOUCH ? "tocá un luchador · tocá un remate para verlo · ☰ para volver"
+    : "← → luchador · ↑ ↓ remate · ENTER para verlo · ESC volver", W / 2, H - 14);
+  ctx.textAlign = "left";
+}
+function wrapLeft(txt, x, y, maxW, lh) {
+  const words = txt.split(" "); let line = "", yy = y;
+  for (const w of words) {
+    if (ctx.measureText(line + w).width > maxW && line) { ctx.fillText(line.trim(), x, yy); line = ""; yy += lh; }
+    line += w + " ";
+  }
+  if (line) ctx.fillText(line.trim(), x, yy);
+}
+
+/* --- remate con más cine: franjas, foco, brasas y título con sangre --- */
+function drawFatalOverlay(F) {
+  const bar = 48 * easeIO(clamp(F.t * 1.6, 0, 1));
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, H - bar, W, bar);
+  if (F.t > 0.4) drawEmbers(F.t, 26, clamp((F.t - 0.4) * 2, 0, 1) * 0.8);
+  if (game.gallery && bar > 20) {
+    ctx.textAlign = "center"; ctx.fillStyle = "#c9a0a6"; ctx.font = "12px monospace";
+    ctx.fillText(F.W.char.name.toUpperCase() + " · " + (F.name || "").toUpperCase() + "   ·   " + (IS_TOUCH ? "tocá para volver" : "ENTER / ESC para volver"), W / 2, H - 18);
+    ctx.textAlign = "left";
+  }
+}
+function drawFatalTitle(F) {
+  const ft = Math.max(0, F.t - F.def.fat);
+  const pop = 1 + 1.6 * Math.pow(1 - clamp(ft * 4.5, 0, 1), 3);
+  const y = H * 0.36;
+  // destello detrás del cartel
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  const fl = ctx.createRadialGradient(W / 2, y - 26, 4, W / 2, y - 26, 360);
+  const a = 0.55 * clamp(1 - ft * 0.5, 0.25, 1);
+  fl.addColorStop(0, `rgba(255,90,40,${a})`); fl.addColorStop(1, "rgba(255,0,0,0)");
+  ctx.fillStyle = fl; ctx.save(); ctx.translate(W / 2, y - 26); ctx.scale(1, 0.25); ctx.translate(-W / 2, -(y - 26));
+  ctx.fillRect(0, y - 400, W, 800); ctx.restore();
+  ctx.restore();
+  ctx.save();
+  ctx.translate(W / 2, y - 26); ctx.scale(pop, pop); ctx.translate(-W / 2, -(y - 26));
+  ctx.globalAlpha = clamp(ft * 6, 0, 1);
+  bloodTitle(F.def.label || "FATALITY", W / 2, y, 92, ft, true);
+  ctx.restore();
+  if (ft > 0.45 && F.name && !F.def.label) {
+    ctx.save(); ctx.textAlign = "center"; ctx.globalAlpha = clamp((ft - 0.45) * 3, 0, 1);
+    ctx.font = "bold 20px monospace"; ctx.fillStyle = "#ffd9c0"; ctx.shadowColor = "#000"; ctx.shadowBlur = 6;
+    ctx.fillText("—  " + F.name.toUpperCase() + "  —", W / 2, y + 76);
+    ctx.restore();
+  }
+}
+
 /* ---- title ---- */
 // en teléfono se oculta "2 JUGADORES" (no hay controles para el 2º)
 const MENU = IS_TOUCH
-  ? [{ label: "MODO HISTORIA", act: "story" }, { label: "PELEA LIBRE  (vs CPU)", act: 1 }]
-  : [{ label: "MODO HISTORIA", act: "story" }, { label: "PELEA LIBRE  (vs CPU)", act: 1 }, { label: "2 JUGADORES", act: 2 }, { label: "CONTROLES", act: "controls" }];
+  ? [{ label: "MODO HISTORIA", act: "story" }, { label: "PELEA LIBRE  (vs CPU)", act: 1 }, { label: "FATALITIES", act: "fatals" }]
+  : [{ label: "MODO HISTORIA", act: "story" }, { label: "PELEA LIBRE  (vs CPU)", act: 1 }, { label: "2 JUGADORES", act: 2 }, { label: "FATALITIES", act: "fatals" }, { label: "CONTROLES", act: "controls" }];
+const MENU_Y0 = 296, MENU_ROW = 34;
 function updateTitle() {
   music.menu();
   const n = MENU.length;
@@ -2909,6 +3168,7 @@ function updateTitle() {
   if (anyConfirm()) {
     sfx.round();
     const act = MENU[game.menuSel].act;
+    if (act === "fatals") { openFatList(); return; }
     if (act === "controls") { game.scene = "controls"; game.ctrlCursor = 0; game.ctrlCapturing = false; return; }
     game.storySel = act === "story";
     game.story = null;
@@ -3016,6 +3276,7 @@ function render() {
   ctx.clearRect(0, 0, W, H);
   if (game.scene === "title") return drawTitle();
   if (game.scene === "controls") return drawControls();
+  if (game.scene === "fatlist") return drawFatList();
   if (game.scene === "select") return drawSelect();
   if (game.scene === "stageselect") return drawStageSelect();
   if (game.scene === "storyintro") return drawStoryIntro();
@@ -3043,7 +3304,12 @@ function render() {
   // fighters (draw back one first by x)
   const f1 = game.f1, f2 = game.f2;
   const order = f1.y === f2.y ? [f1, f2] : (f1.y < f2.y ? [f1, f2] : [f2, f1]);
-  if (FAT && FAT.dim) { ctx.fillStyle = "rgba(4,2,8," + FAT.dim + ")"; ctx.fillRect(-W, -50, W * 3, H + 100); }   // escenario oscuro, como en MK
+  if (FAT && FAT.dim) {                              // escenario oscuro con un foco sobre los dos, como en MK
+    const cx = (FAT.W.x + FAT.L.x) / 2, cy = GROUND - 120;
+    const rg = ctx.createRadialGradient(cx, cy, 80, cx, cy, 560);
+    rg.addColorStop(0, "rgba(4,2,8," + FAT.dim * 0.6 + ")"); rg.addColorStop(1, "rgba(10,0,4," + Math.min(0.93, FAT.dim * 1.7) + ")");
+    ctx.fillStyle = rg; ctx.fillRect(-W, -50, W * 3, H + 100);
+  }   // escenario oscuro, como en MK
   for (const p of particles) if (p.kind === "dust") drawParticle(p);
   drawShadow(f1); drawShadow(f2);
   drawFighter(f1); drawFighter(f2);
@@ -3063,8 +3329,11 @@ function render() {
   drawVignette();
   if (FAT && FAT.flash > 0) { ctx.fillStyle = "rgba(255,255,255," + FAT.flash + ")"; ctx.fillRect(0, 0, W, H); }
 
-  drawHUD();
-  if (game.announce) drawAnnounce(game.announce);
+  if (FAT) drawFatalOverlay(FAT); else drawHUD();
+  if (game.announce) {
+    if (FAT && game.announce === (FAT.def.label || "FATALITY")) drawFatalTitle(FAT);
+    else drawAnnounce(game.announce);
+  }
   if ((game.redFlash || 0) > 0) { ctx.fillStyle = "rgba(190,0,0," + Math.min(0.5, game.redFlash * 0.6) + ")"; ctx.fillRect(0, 0, W, H); }
   if (game.roundState === "finish" && game.finish && !game.finish.done && (game.mode === 2 || game.finish.winner === 1)) {
     ctx.save(); ctx.textAlign = "center"; ctx.font = "bold 20px monospace";
@@ -3086,7 +3355,7 @@ function fadeStick() {
   if (!stickEl) stickEl = document.querySelector("#touch .pad");
   if (!stickEl) return;
   let hit = false;
-  if (CAM.m && game.f1 && game.f2 && !/title|controls|select|stageselect|storyintro|ladder|continue|storyend/.test(game.scene)) {
+  if (CAM.m && game.f1 && game.f2 && !/title|controls|fatlist|select|stageselect|storyintro|ladder|continue|storyend/.test(game.scene)) {
     const sr = stickEl.getBoundingClientRect(), cr = cv.getBoundingClientRect(), m = CAM.m;
     const k = Math.min(cr.width / cv.width, cr.height / cv.height);            // el canvas va "contain": con bandas
     const ox = cr.left + (cr.width - cv.width * k) / 2, oy = cr.top + (cr.height - cv.height * k) / 2;
@@ -4883,12 +5152,12 @@ function drawTitle() {
   ctx.font = "bold 22px monospace";
   for (let i = 0; i < MENU.length; i++) {
     const sel = game.menuSel === i;
-    ctx.fillStyle = sel ? "#4aa3ff" : "#eef2ff";
-    ctx.fillText((sel ? "▶  " : "    ") + MENU[i].label, W / 2, 312 + i * 38);
+    ctx.fillStyle = MENU[i].act === "fatals" ? (sel ? "#ff5a4a" : "#ff9a8a") : sel ? "#4aa3ff" : "#eef2ff";
+    ctx.fillText((sel ? "▶  " : "    ") + MENU[i].label, W / 2, MENU_Y0 + i * MENU_ROW);
   }
   ctx.fillStyle = "#8b95b8"; ctx.font = "13px monospace";
-  ctx.fillText(IS_TOUCH ? "tocá una opción para empezar" : "W/S o ↑/↓ para elegir · ENTER para confirmar", W / 2, 448);
-  ctx.fillText("9 luchadores · al mejor de 3 · especial único por personaje", W / 2, 470);
+  ctx.fillText(IS_TOUCH ? "tocá una opción para empezar" : "W/S o ↑/↓ para elegir · ENTER para confirmar", W / 2, 470);
+  ctx.fillText("12 luchadores · al mejor de 3 · 2 fatalities y 1 brutality cada uno", W / 2, 492);
   ctx.textAlign = "left";
 }
 
