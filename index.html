@@ -121,7 +121,7 @@
 
 <script>
 (() => {
-const ASSET_V = 67;   // subir este número cuando cambia una imagen o un sonido, así el navegador no usa la copia vieja
+const ASSET_V = 68;   // subir este número cuando cambia una imagen o un sonido, así el navegador no usa la copia vieja
 
 "use strict";
 
@@ -2353,7 +2353,8 @@ const FATALS = {
     at(F, 0.5, "step", () => sfx.f("land", 0.6));
     L.fo.layers = [["base", 1]];
     L.fo.dx = !F.dc ? Math.sin(t * 9) * 2 : 0;
-    W.fo.layers = [[t < 0.45 ? (near ? "base" : "walk") : t < 1.35 ? "iai1" : t < 1.45 ? "iai2" : t < 2.45 ? "uppercut" : t < 3.05 ? "chiburi" : "sheathe", 1]];
+    // sayabiki (mano en la empuñadura) → nukitsuke a una mano → zanshin → ō-chiburi → nōtō
+    W.fo.layers = [[t < 0.45 ? (near ? "base" : "walk") : t < 1.35 ? "iai1" : t < 1.4 ? "iai2" : t < 2.35 ? "nuki" : t < 2.75 ? "chiup" : t < 3.35 ? "chiburi" : t < 3.95 ? "noto" : "sheathe", 1]];
     at(F, 1.05, "gl", () => { F.glint = 1.05; sfx.f("f_ding", 0.6); });
     at(F, 1.4, "cut", () => {
       F.flash = 0.6; game.shake = 16; sfx.f("katana", 1); sfx.f("f_slashes", 0.8); sfx.heavy();
@@ -2363,8 +2364,9 @@ const FATALS = {
     if (F.dc) decapUpdate(F.dc, L, dt * slow, t > 2.4);
     at(F, 2.4, "fall", () => sfx.f("f_crumble", 0.5));
     // chiburi: sacude la sangre de la hoja hacia el piso
-    at(F, 2.5, "chiburi", () => {
-      sfx.whip(); F.spray = [];
+    at(F, 2.35, "raise", () => sfx.swing(false));
+    at(F, 2.75, "chiburi", () => {
+      sfx.whip(); game.shake = 3; F.spray = []; F.chiT = t;
       const hx = W.x + f * 22 * W.scale, hy = W.y - SPRITE_H * 0.47 * W.scale, tx = W.x + f * 95 * W.scale, ty = W.y - SPRITE_H * 0.06 * W.scale;
       for (let i = 0; i < 34; i++) { const u = Math.random(); F.spray.push({ x: lerp(hx, tx, u), y: lerp(hy, ty, u), vx: f * rnd(120, 330), vy: rnd(-120, 40), r: rnd(1.8, 3.6) }); }
     });
@@ -2372,18 +2374,30 @@ const FATALS = {
       if (d.land) continue; d.vy += 1400 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
       if (d.y >= GROUND + 3) { d.y = GROUND + 3; d.land = true; }
     }
-    at(F, 3.25, "sh", () => sfx.f("f_sheathe", 1));
+    at(F, 3.35, "noto", () => sfx.f("f_sheathe", 0.35));
+    at(F, 3.95, "sh", () => sfx.f("f_sheathe", 1));
   }, draw(F) {
     const { W, L, t } = F, f = W.facing;
     if (F.glint && t < 1.4) {                                     // brillo en la empuñadura antes del corte
       const g = c01(t, 1.05, 1.3), hx = W.x + f * 4 * W.scale, hy = W.y - SPRITE_H * 0.4 * W.scale;
       ctx.save(); ctx.globalCompositeOperation = "lighter"; drawStar(hx, hy, 6 + 16 * Math.sin(g * Math.PI), t * 4, "#ffffff"); ctx.restore();
     }
+    if (F.chiT && t < F.chiT + 0.3) {                              // ō-chiburi: arco de arriba de la cabeza hacia el costado
+      const a = 1 - c01(t, F.chiT, F.chiT + 0.3), cx = W.x, cy = W.y - SPRITE_H * 0.55 * W.scale, R = SPRITE_H * 0.62 * W.scale;
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+      for (const [lw, col, al] of [[14, "#ff4a6a", 0.2], [3, "#ffffff", 0.8]]) {
+        ctx.strokeStyle = col; ctx.globalAlpha = al * a; ctx.lineWidth = lw; ctx.beginPath();
+        if (f > 0) ctx.arc(cx, cy, R, -Math.PI * 0.6, Math.PI * 0.3); else ctx.arc(cx, cy, R, Math.PI * 1.6, Math.PI * 0.7, true);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (t >= 1.35 && t < 1.95) {                                  // el tajo diagonal de abajo hacia arriba
       const pr = easeIO(c01(t, 1.35, 1.47)), fade = 1 - c01(t, 1.5, 1.95);
-      const x0 = W.x - f * 10, y0 = W.y - SPRITE_H * 0.25 * W.scale;
-      const x1 = L.x + f * 80, y1 = L.y - SPRITE_H * 1.05 * L.scale;
-      const mx = (x0 + x1) / 2 + f * 40, my = (y0 + y1) / 2 + 50;
+      const ny = L.y - SPRITE_H * neckOf(L) * L.scale;                 // recta: de abajo-adelante de Kai, a través del cuello, hacia arriba
+      const x0 = W.x + f * 25 * W.scale, y0 = W.y - SPRITE_H * 0.3 * W.scale;
+      const x1 = L.x + (L.x - x0) * 0.35, y1 = ny + (ny - y0) * 0.35;
+      const mx = (x0 + x1) / 2 + f * 6, my = (y0 + y1) / 2 + 8;
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
       for (const [lw, col, a] of [[28, "#ff4a6a", 0.22], [12, "#ffffff", 0.5], [4, "#ffffff", 1]]) {
         ctx.strokeStyle = col; ctx.globalAlpha = a * fade; ctx.lineWidth = lw;
@@ -4398,7 +4412,7 @@ const STATE_POSES = ["walk", "windup", "crouch", "jump", "block", "sweep", "fall
   "walk2", "hpunch", "hkick", "uppercut", "jumpkick", "lowpunch", "hurt2", "dizzy"];
 const POSES_MISSING = new Set(["viper_fall"]);   // la IA no lo quiso dibujar: cae girando
 const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"], STATE_POSES).map((p) => r.id + "_" + p)).filter((k) => !POSES_MISSING.has(k))
-  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin", "akuma_spin1", "akuma_spin2", "maca_dthrow", "fx_rope", "kai_iai1", "kai_iai2", "kai_chiburi", "yamamori_batready", "yamamori_batswing", "yamamori_batfollow", "atlas_shieldup", "atlas_shieldslam", "fx_shield", "maca_dskin", "atlas_hamwind", "atlas_hamup", "fx_grapple", "kai_kflip", "kai_kgrab", "kai_ksnap", "atlas_pinch", "atlas_eat"]);       // poses de fatality
+  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin", "akuma_spin1", "akuma_spin2", "maca_dthrow", "fx_rope", "kai_iai1", "kai_iai2", "kai_chiburi", "yamamori_batready", "yamamori_batswing", "yamamori_batfollow", "atlas_shieldup", "atlas_shieldslam", "fx_shield", "maca_dskin", "atlas_hamwind", "atlas_hamup", "fx_grapple", "kai_kflip", "kai_kgrab", "kai_ksnap", "atlas_pinch", "atlas_eat", "kai_nuki", "kai_chiup", "kai_noto"]);       // poses de fatality
 const POSE_IMG = {};
 (function preloadPoses() {
   for (const key of POSES_AVAILABLE) {
