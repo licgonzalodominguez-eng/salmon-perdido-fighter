@@ -2601,30 +2601,39 @@ const FATALS = {
     }
   } },
 
-  akuma: { end: 6.2, fat: 4.3, run(F, dt) {                // "Ejecución final": katana al frente, gira sobre sí y le corta la cabeza
+  akuma: { end: 4.8, fat: 2.7, run(F, dt) {                // "Ejecución final": entra como un rayo, gira y le vuela la cabeza
     const { W, L, t } = F, f = W.facing;
-    const near = t < 0.6 ? closeIn(F, 180, dt, 360) : true;
-    if (t >= 0.6) W.fo.dy = 0;
-    at(F, 0.35, "v", () => fatSay(F, "fatal"));                   // «No pierdas... la cabeza.»
+    const near = t < 0.45 ? closeIn(F, 170, dt, 700) : true;
+    if (t >= 0.45) W.fo.dy = 0;
     L.fo.layers = [["base", 1]];
-    L.fo.dx = !F.dc ? Math.sin(t * 9) * 2 : 0;
-    const S0 = 2.75, S1 = 3.5;                                       // el giro, cuadro por cuadro
+    L.fo.dx = !F.dc ? Math.sin(t * 14) * 2 : 0;
+    const S0 = 0.5, S1 = 0.82;                                       // el giro: rapidísimo
     const sp = c01(t, S0, S1);
-    W.fo.layers = [[t < 0.6 ? (near ? "kguard" : "walk") : t < S0 ? "kguard" : sp < 0.3 ? "spin1" : sp < 0.62 ? "spin2" : t < 4.5 ? "kspin" : "sheathe", 1]];
-    W.fo.dx = t >= S0 && t < S1 ? f * 14 * Math.sin(sp * Math.PI) : 0;          // se impulsa un poco hacia adelante al girar
-    at(F, S0, "spin", () => { sfx.swing(true); game.shake = 3; });
-    at(F, S0 + 0.3, "spin2", () => sfx.swing(true));
-    at(F, S0 + 0.5, "cut", () => {
-      F.flash = 0.12; game.shake = 12; sfx.f("katana", 1); sfx.heavy();
-      F.dc = decapStart(L, f, { vx: 70, vy: -280, va: 2.6 }); L.fo.hide = true; F.cutT = t;
+    W.fo.layers = [[t < S0 ? (near ? "kguard" : "walk") : sp < 0.35 ? "spin1" : sp < 0.7 ? "spin2" : t < 2.6 ? "kspin" : "sheathe", 1]];
+    W.fo.dx = t >= S0 && t < S1 ? f * 26 * Math.sin(sp * Math.PI) : 0;
+    at(F, 0.05, "in", () => sfx.swing(true));
+    at(F, S0, "spin", () => { sfx.swing(true); game.shake = 5; });
+    at(F, S0 + 0.2, "cut", () => {
+      F.flash = 0.3; game.shake = 24; sfx.f("katana", 1); sfx.f("f_slashes", 0.7); sfx.heavy(); sfx.hit();
+      F.dc = decapStart(L, f, { vx: 300, vy: -640, va: 13 }); L.fo.hide = true; F.cutT = t;
+      for (let i = 0; i < 60; i++) F.dc.drops.push({ x: F.dc.p0.x, y: F.dc.p0.y, vx: f * rnd(80, 620) * (Math.random() < 0.25 ? -0.6 : 1), vy: rnd(-520, 80) });
     });
-    const slow = F.cutT && t < F.cutT + 0.6 ? 0.45 : 1;
-    if (F.dc) decapUpdate(F.dc, L, dt * slow, F.cutT && t > F.cutT + 1.0);
-    at(F, 4.5, "sh", () => sfx.f("f_sheathe", 1));
+    const slow = F.cutT && t < F.cutT + 0.18 ? 0.25 : 1;               // un instante de cámara lenta en el impacto
+    if (F.dc) {
+      const D = F.dc;
+      decapUpdate(D, L, dt * slow, t > F.cutT + 0.9);
+      const k = t - F.cutT;                                           // chorros a pulsos, como un corazón
+      if (k < 1.8 && D.stump && Math.sin(k * 18) > 0.2) for (let i = 0; i < 5; i++) {
+        const v = rnd(380, 760) * (1 - k / 2.2);
+        D.drops.push({ x: D.stump.x, y: D.stump.y, vx: Math.sin(D.ang * D.dir) * v + rnd(-140, 140), vy: -Math.cos(D.ang) * v + rnd(-80, 40) });
+      }
+    }
+    at(F, 1.5, "v", () => fatSay(F, "fatal"));                       // «No pierdas... la cabeza.» (cuando la cabeza ya rodó)
+    at(F, 2.6, "sh", () => sfx.f("f_sheathe", 1));
   }, draw(F) {
     const { W, L, t } = F, f = W.facing;
-    if (t > 2.75 && t < 3.9) {                                      // estela circular del giro a la altura del cuello
-      const q = c01(t, 2.75, 3.3), a = 1 - c01(t, 3.3, 3.9), cy = L.y - SPRITE_H * neckOf(L) * L.scale, R = 175;
+    if (t > 0.5 && t < 1.25) {                                      // estela circular del giro a la altura del cuello
+      const q = c01(t, 0.5, 0.82), a = 1 - c01(t, 0.82, 1.25), cy = L.y - SPRITE_H * neckOf(L) * L.scale, R = 175;
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
       ctx.translate(W.x, cy); ctx.scale(1, 0.28);
       for (const [lw, col, al] of [[10, "#ff3a5a", 0.25], [4, "#ffffff", 0.5], [1.5, "#ffffff", 0.9]]) {    // filo fino: sólo el cuello
@@ -3471,7 +3480,7 @@ const FAT_INFO = {
   yubari:    [["Un solo dedo", "Un toque, tres pasos... y se hace polvo."], ["Palma de Buda", "Sin moverse: un OM que hace temblar la tierra y una palma gigante de oro que lo destroza."]],
   ratin:     [["Chiquito pero picante", "Lo deja tostado con su fuego y se vuelve ceniza."], ["Bomba de humo", "Cien cortes adentro de la nube. Nadie vio nada."]],
   yamamori:  [["A dormir", "Lo planta en la tierra a bastonazos... y brota un arbolito."], ["Jonrón", "Toma el bastón como un bate... y le vuela la cabeza fuera de la cancha."]],
-  akuma:     [["Ejecución final", "«No pierdas la cabeza...» Un giro sobre sí mismo y le corta sólo la cabeza."], ["Cerezo de sangre", "Un solo corte. Al enfundar, del cuello brota un cerezo de sangre… «Hasta la sangre es bella.»"]],
+  akuma:     [["Ejecución final", "Entra como un rayo, gira y le vuela la cabeza de un tajo... «No pierdas la cabeza.»"], ["Cerezo de sangre", "Un solo corte. Al enfundar, del cuello brota un cerezo de sangre… «Hasta la sangre es bella.»"]],
   maca:      [["Garra colgante", "La garra da una vuelta en el aire, lo engancha por la espalda y le sale por la garganta."], ["Despellejado vivo", "Lo despelleja vivo de la cabeza a los pies... y deja el cuero tirado en el piso."]],
 };
 const BRUTAL_INFO = ["Paliza total", "Una paliza de 12 golpes seguidos y el rival vuela en pedazos."];
