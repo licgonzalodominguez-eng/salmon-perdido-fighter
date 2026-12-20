@@ -120,6 +120,8 @@
   </div>
 
 <script>
+const ASSET_V = 66;   // subir este número cuando cambia una imagen o un sonido, así el navegador no usa la copia vieja
+
 (() => {
 "use strict";
 
@@ -403,7 +405,7 @@ function b64buf(b64) {
 function loadSound(n) {
   const d = window.AUDIO_DATA && window.AUDIO_DATA[n];
   const get = d ? Promise.resolve(b64buf(d.slice(d.indexOf(",") + 1)))
-    : fetch("assets/audio/" + n + ".mp3").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)));
+    : fetch("assets/audio/" + n + ".mp3?v=" + ASSET_V).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)));
   return get.then((ab) => new Promise((res, rej) => {
     const pr = actx.decodeAudioData(ab, res, rej);
     if (pr && pr.catch) pr.catch(rej);                // Chrome además devuelve una promesa
@@ -4324,7 +4326,7 @@ function buildHand(id, im) {
     const im = new Image();
     im.onload = () => { SPRITES[r.id] = im; SPRITES_W[r.id] = tintCanvas(im, "#ffffff"); buildHand(r.id, im); };
     im.onerror = () => { /* sin sprite -> dibujo procedural de reserva */ };
-    im.src = (window.SPRITE_DATA && window.SPRITE_DATA[r.id]) || ("assets/sprites/" + r.id + ".png");
+    im.src = (window.SPRITE_DATA && window.SPRITE_DATA[r.id]) || ("assets/sprites/" + r.id + ".png?v=" + ASSET_V);
   }
 })();
 /* poses de acción generadas con IA (assets/sprites/poses/<id>_<pose>.png, las arma assets/_poses.py).
@@ -4341,7 +4343,7 @@ const POSE_IMG = {};
   for (const key of POSES_AVAILABLE) {
     const im = new Image();
     im.onload = () => { POSE_IMG[key] = im; };
-    im.src = (window.SPRITE_DATA && window.SPRITE_DATA[key]) || ("assets/sprites/poses/" + key + ".png");
+    im.src = (window.SPRITE_DATA && window.SPRITE_DATA[key]) || ("assets/sprites/poses/" + key + ".png?v=" + ASSET_V);
   }
 })();
 const POSE_PUNCH = new Set(["light", "mpunch", "hpunch", "upper", "riposte", "grab"]);
