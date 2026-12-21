@@ -2292,6 +2292,18 @@ function kaiCutDraw(C, t, split, sway) {
 /* ---- utilidades de las secuencias ---- */
 function at(F, t, name, fn) { if (F.t >= t && !F.ev[name]) { F.ev[name] = 1; fn(); } }
 const NOSE_C = {};
+const EYES = {                                               // ojos medidos en cada dibujo (píxeles de la imagen)
+  michiloco: [[345, 95], [407, 97]], lupita: [[245, 141], [322, 144]], bruce: [[270, 112], [322, 112]], kai: [[153, 92], [193, 92]],
+  atlas: [[356, 148], [450, 151]], nocturna: [[159, 86], [202, 86]], viper: [[369, 49]], yubari: [[274, 113], [320, 110]],
+  ratin: [[268, 104]], yamamori: [[205, 49], [236, 49]], akuma: [[182, 93], [208, 90]], maca: [[212, 103], [268, 103]],
+};
+function eyesOf(L, lf) {                                     // posición de los ojos en el mundo, girada con el cuerpo
+  const im = SPRITES[L.char.id], list = EYES[L.char.id];
+  if (!im || !list) { const n = noseOf(L, lf); return [{ x: n.x - lf * 12 * L.scale, y: n.y - 4 * L.scale }]; }
+  const k = SPRITE_H / im.height * L.scale, flip = L.char.art && L.char.art.flip, r = L.fo.rot || 0;
+  return list.map(([xi, yi]) => { const dx = lf * ((flip ? im.width - xi : xi) - im.width / 2) * k, dy = -(im.height - yi) * k;
+    return { x: L.x + dx * Math.cos(r) - dy * Math.sin(r), y: L.y + dx * Math.sin(r) + dy * Math.cos(r) }; });
+}
 function noseOf(L, lf) {                                   // punta de la nariz, medida en el dibujo: desde el centro de la cara hacia adelante
   const id = L.char.id, im = SPRITES[id];
   if (!NOSE_C[id] && im && im.width) {
@@ -3005,21 +3017,22 @@ const FATALS2 = {
     const melt = easeIO(c01(t, 2.7, 4.3));
     L.fo.layers = [["base", 1]];
     L.fo.rot = (-lf * 0.14 * look + Math.sin(t * 2.2) * 0.03 * look) * (1 - melt);
-    L.fo.tint = ["#a00818", Math.min(0.75, c01(t, 1.4, 4.0) * 0.4 + melt * 0.5)];
+    L.fo.tint = ["#a00818", 0.12 * look + melt * 0.6];                         // luz roja de la luna; se vuelve sangre recién al derretirse
     // se derrite: se achata y se ensancha desde los pies, temblando como cera
     L.fo.sy = lerp(1, 0.06, melt) * (1 + Math.sin(t * 13) * 0.02 * melt);
     L.fo.sx = lerp(1, 1.9, melt * melt) + Math.sin(t * 7) * 0.03 * melt;
-    F.eye = (() => { const n = noseOf(L, lf), ex = n.x - lf * 12 * s, ey = n.y - 4 * s, r = L.fo.rot || 0;   // ojo, girado con el cuerpo
-      const dx = ex - L.x, dy = ey - L.y; return { x: L.x + dx * Math.cos(r) - dy * Math.sin(r), y: L.y + dx * Math.sin(r) + dy * Math.cos(r) }; })();
-    if (t > 1.5 && t < 2.9 && Math.random() < 0.35) particles.push({ x: F.eye.x + rnd(-6, 6), y: F.eye.y + 20 * s, vx: rnd(-10, 10), vy: 40, life: 1.2, max: 1.2, kind: "blood", r: 1.6 });
-    if (melt > 0 && melt < 0.98 && Math.random() < 0.6) particles.push({ x: L.x + rnd(-30, 30) * L.fo.sx, y: L.y - SPRITE_H * s * L.fo.sy * rnd(0.2, 0.8), vx: rnd(-20, 20), vy: rnd(0, 60), life: 1, max: 1, kind: "blood", r: rnd(1.5, 3) });
+    F.eyes = eyesOf(L, lf);
+    // las gotas caen sólo de la punta de las lágrimas
+    const tear = c01(t, 1.4, 2.6);
+    if (tear > 0.9 && t < 2.9 && Math.random() < 0.3) { const e = F.eyes[(Math.random() * F.eyes.length) | 0];
+      particles.push({ x: e.x, y: e.y + 21 * s + 2, vx: rnd(-6, 6), vy: 30, life: 1.2, max: 1.2, kind: "blood", r: 1.5 }); }
     at(F, 2.7, "melt", () => sfx.f("f_gulp", 0.7));
     at(F, 4.3, "gone", () => { L.fo.hide = true; sfx.f("f_pop", 0.5); });
   }, under(F) {
     const { t, L } = F, a = c01(t, 0.3, 1.0) * (1 - c01(t, 5.0, 6.0));
     // luna roja que sube detrás
     if (a > 0) {
-      const x = CAM.x + 150, y = lerp(170, 92, easeIO(c01(t, 0.3, 1.4))), R = 58;
+      const x = F.W.x - F.W.facing * 10, y = lerp(170, 88, easeIO(c01(t, 0.3, 1.4))), R = 58;   // arriba de Nocturna: el rival la mira de frente
       ctx.save(); ctx.globalAlpha = a; ctx.globalCompositeOperation = "lighter";
       const g = ctx.createRadialGradient(x, y, R * 0.6, x, y, R * 3.2); g.addColorStop(0, "rgba(255,50,40,.75)"); g.addColorStop(0.4, "rgba(180,10,20,.35)"); g.addColorStop(1, "rgba(90,0,10,0)");
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 3.2, 0, 7); ctx.fill();
@@ -3046,11 +3059,16 @@ const FATALS2 = {
     const { t, L } = F;
     // lágrimas de sangre: dos hilos que bajan por la cara
     const tear = c01(t, 1.4, 2.6), fade = 1 - c01(t, 2.9, 3.6);
-    if (tear > 0 && fade > 0 && F.eye && !L.fo.hide) {
-      const s = L.scale, lf = L.fo.facing || L.facing, len = tear * 30 * s;
-      ctx.save(); ctx.globalAlpha = fade; ctx.strokeStyle = "#9a0614"; ctx.lineCap = "round";
-      for (const [ox, w] of [[0, 1.8], [-lf * 9 * s, 1.4]]) {
-        const x0 = F.eye.x + ox, y0 = F.eye.y;
+    if (tear > 0 && fade > 0 && F.eyes && !L.fo.hide) {
+      const s = L.scale, lf = L.fo.facing || L.facing, len = tear * 20 * s;
+      ctx.save(); ctx.globalAlpha = fade;
+      for (const e of F.eyes) {                                                  // los ojos se llenan de sangre
+        ctx.fillStyle = "rgba(170,0,16," + Math.min(1, c01(t, 1.2, 1.6)) * 0.9 + ")";
+        ctx.beginPath(); ctx.ellipse(e.x, e.y, 2.6 * s, 2 * s, 0, 0, 7); ctx.fill();
+      }
+      ctx.strokeStyle = "#9a0614"; ctx.lineCap = "round";
+      for (const [i, e] of F.eyes.entries()) { const w = i ? 1.4 : 1.8, ox = i * 9;
+        const x0 = e.x, y0 = e.y + 1.5 * s;
         ctx.lineWidth = w * s; ctx.beginPath(); ctx.moveTo(x0, y0);
         ctx.quadraticCurveTo(x0 - lf * 2, y0 + len * 0.5, x0 + Math.sin(t * 3 + ox) * 1.5, y0 + len); ctx.stroke();
         ctx.fillStyle = "#b00818"; ctx.beginPath(); ctx.arc(x0 + Math.sin(t * 3 + ox) * 1.5, y0 + len + 1.5, w * s * 0.9, 0, 7); ctx.fill();
@@ -3181,29 +3199,41 @@ const FATALS2 = {
     ctx.save(); ctx.globalCompositeOperation = "lighter"; drawStar(x, y, 4 + 22 * Math.sin(Math.min(1, q / 0.6) * Math.PI), q * 6, "#ffffff"); ctx.restore();
   } },
 
-  akuma: { line: "fatal2", end: 7.0, fat: 5.0, run(F, dt) {                // "Cerezo de sangre": un solo corte; del cuello brota un cerezo de sangre
-    const { W, L, t } = F, f = W.facing;
+  akuma: { line: "fatal2", end: 8.1, fat: 6.1, run(F, dt) {                // "Cerezo de sangre": paso atrás, se agacha, envaina... y un solo corte
+    const { W, L, t } = F, f = W.facing, D = 1.1;                         // D: lo que dura la preparación antes del corte
     const near = t < 0.7 ? closeIn(F, 250, dt, 320) : true;
-    if (t >= 0.7) W.fo.dy = 0;
-    if (F.x0 == null && t >= 0.95) F.x0 = W.x;
-    at(F, 0.95, "dash", () => {                                         // pasa como un rayo y queda de espaldas, atrás del rival
+    if (F.xb == null && t >= 0.7) F.xb = W.x;
+    if (t >= 0.7 && t < 1.0) {                                          // paso atrás con un saltito
+      const p = c01(t, 0.7, 1.0); W.x = F.xb - f * 50 * easeIO(p); W.fo.dy = -Math.sin(Math.PI * p) * 14;
+    } else if (t >= 1.0) W.fo.dy = 0;
+    at(F, 1.0, "land", () => sfx.f("land", 0.6));
+    at(F, 1.55, "click0", () => sfx.f("f_sheathe", 0.9));                 // envaina antes de atacar
+    at(F, 1.95, "glint", () => { F.glint = t; sfx.f("f_ding", 0.35); });
+    if (F.x0 == null && t >= 0.95 + D) F.x0 = W.x;
+    at(F, 0.95 + D, "dash", () => {                                     // pasa como un rayo y queda de espaldas, atrás del rival
       W.x = clamp(L.x + f * 140, MINX, MAXX); F.flash = 0.15; game.shake = 6;
       sfx.f("katana", 1); sfx.swing(true); F.dashT = t;
     });
-    W.fo.layers = [[t < 0.7 ? (near ? "kguard" : "walk") : t < 0.95 ? "kguard" : t < 1.9 ? "kspin" : "sheathe", 1]];
-    at(F, 2.3, "click", () => sfx.f("f_sheathe", 1));
+    W.fo.layers = [[t < 0.7 ? (near ? "kguard" : "walk") : t < 1.0 ? "kguard" : t < 1.35 ? "crouch" : t < 0.95 + D ? "sheathe" : t < 1.9 + D ? "kspin" : "sheathe", 1]];
+    at(F, 2.3 + D, "click", () => sfx.f("f_sheathe", 1));
     L.fo.layers = [["base", 1]];
-    L.fo.dx = t < 0.95 ? Math.sin(t * 9) * 2 : 0;
-    at(F, 2.35, "bloom", () => {                                        // recién al enfundar, la cabeza se separa y brota el árbol
+    L.fo.dx = t < 0.95 + D ? Math.sin(t * 9) * 2 : 0;
+    at(F, 2.35 + D, "bloom", () => {                                    // recién al enfundar, la cabeza se separa y brota el árbol
       F.dc = decapStart(L, -f, { vx: 35, vy: -40, va: 1.2 }); L.fo.hide = true;
       F.tree = bloodTree(F.dc.p0.x, F.dc.p0.y, L.scale, t);
       game.shake = 8; sfx.f("f_slashes", 0.5); sfx.heavy();
     });
-    if (F.dc) decapUpdate(F.dc, L, dt, t > 4.2);
-    at(F, 3.5, "v", () => fatSay(F, "fatal"));                         // «Hasta la sangre... es bella.»
+    if (F.dc) decapUpdate(F.dc, L, dt, t > 4.2 + D);
+    at(F, 3.5 + D, "v", () => fatSay(F, "fatal"));                     // «Hasta la sangre... es bella.»
     if (F.tree) bloodTreeUpdate(F.tree, t, dt);
   }, draw(F) {
     const { W, L, t } = F, f = W.facing;
+    if (F.glint && t < F.glint + 0.35) {                                   // destello de la empuñadura: está por atacar
+      const a = 1 - c01(t, F.glint, F.glint + 0.35), x = F.W.x + F.W.facing * 8, y = F.W.y - SPRITE_H * 0.42 * F.W.scale;
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a; ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.moveTo(x - 22 * a, y); ctx.lineTo(x, y - 2); ctx.lineTo(x + 22 * a, y); ctx.lineTo(x, y + 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x, y - 14 * a); ctx.lineTo(x + 2, y); ctx.lineTo(x, y + 14 * a); ctx.lineTo(x - 2, y); ctx.fill(); ctx.restore();
+    }
     if (F.dashT && t < F.dashT + 0.5) {                                 // estela del corte al pasar
       const a = 1 - c01(t, F.dashT, F.dashT + 0.5), y = L.y - SPRITE_H * neckOf(L) * L.scale;
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
@@ -3677,7 +3707,7 @@ const FAT_INFO = {
   yubari:    [["Un solo dedo", "Le pone el índice en la nariz, un \"ping\"... tres pasos y se hace polvo."], ["Palma de Buda", "Sin moverse: un OM que hace temblar la tierra y una palma gigante de oro que lo destroza."]],
   ratin:     [["Chiquito pero picante", "Lo deja tostado con su fuego y se vuelve ceniza."], ["Bomba de humo", "Cien cortes adentro de la nube. Nadie vio nada."]],
   yamamori:  [["A dormir", "Lo planta en la tierra a bastonazos... y brota un arbolito."], ["Jonrón", "Toma el bastón como un bate... y le vuela la cabeza fuera de la cancha."]],
-  akuma:     [["Ejecución final", "Entra como un rayo, gira y le vuela la cabeza de un tajo... «No pierdas la cabeza.»"], ["Cerezo de sangre", "Un solo corte. Al enfundar, del cuello brota un cerezo de sangre… «Hasta la sangre es bella.»"]],
+  akuma:     [["Ejecución final", "Entra como un rayo, gira y le vuela la cabeza de un tajo... «No pierdas la cabeza.»"], ["Cerezo de sangre", "Paso atrás, se agacha y envaina... un solo corte. Al enfundar, del cuello brota un cerezo de sangre… «Hasta la sangre es bella.»"]],
   maca:      [["Garra colgante", "La garra da una vuelta en el aire, lo engancha por la espalda y le sale por la garganta."], ["Despellejado vivo", "Lo despelleja vivo de la cabeza a los pies... y deja el cuero tirado en el piso."]],
 };
 const BRUTAL_INFO = ["Paliza total", "Una paliza de 12 golpes seguidos y el rival vuela en pedazos."];
@@ -6356,7 +6386,7 @@ function puppet(char, facing, t) {
 
 /* ============================================================ GO */
 // gancho de pruebas: sólo existe si la URL termina en #debug
-if (/debug/.test(location.hash)) window.__dbg = { game, beginRound, ZEROIN, update, render, doFatality, get FAT() { return FAT; }, get debris() { return debris; }, BUF, startAudio, AUDIO_NAMES, get actx() { return actx; }, get projectiles() { return projectiles; }, get gfx() { return GFX; }, portraitOf, ROSTER, noseOf, SPRITES, set gfx(v) { GFX = v; } };
+if (/debug/.test(location.hash)) window.__dbg = { game, beginRound, ZEROIN, update, render, doFatality, get FAT() { return FAT; }, get debris() { return debris; }, BUF, startAudio, AUDIO_NAMES, get actx() { return actx; }, get projectiles() { return projectiles; }, get gfx() { return GFX; }, portraitOf, ROSTER, noseOf, eyesOf, SPRITES, set gfx(v) { GFX = v; } };
 requestAnimationFrame(frame);
 })();
 </script>
