@@ -131,7 +131,7 @@
 
 <script>
 (() => {
-const ASSET_V = 69;   // subir este número cuando cambia una imagen o un sonido, así el navegador no usa la copia vieja
+const ASSET_V = 70;   // subir este número cuando cambia una imagen o un sonido, así el navegador no usa la copia vieja
 
 "use strict";
 
@@ -2291,6 +2291,32 @@ function kaiCutDraw(C, t, split, sway) {
 }
 /* ---- utilidades de las secuencias ---- */
 function at(F, t, name, fn) { if (F.t >= t && !F.ev[name]) { F.ev[name] = 1; fn(); } }
+const NOSE_C = {};
+function noseOf(L, lf) {                                   // punta de la nariz, medida en el dibujo: desde el centro de la cara hacia adelante
+  const id = L.char.id, im = SPRITES[id];
+  if (!NOSE_C[id] && im && im.width) {
+    const sw = 160, sh = Math.round(160 * im.height / im.width), c = document.createElement("canvas"); c.width = sw; c.height = sh;
+    const g = c.getContext("2d"), flip = L.char.art && L.char.art.flip;
+    if (flip) { g.translate(sw, 0); g.scale(-1, 1); }                // así la cara siempre mira a la derecha
+    g.drawImage(im, 0, 0, sw, sh);
+    const px = g.getImageData(0, 0, sw, sh).data, op = (x, y) => x >= 0 && x < sw && px[(y * sw + x) * 4 + 3] > 60;
+    const neckY = Math.round(sh * (1 - (NECK[id] || 0.66)));
+    let y0 = 0; while (y0 < neckY && ![...Array(sw).keys()].some((x) => op(x, y0))) y0++;
+    const adj = PORTRAIT_ADJ[id] || {};
+    let ny = Math.round(y0 + (neckY - y0) * 0.62), bx;
+    if (adj.cx != null) { bx = Math.round((flip ? 1 - adj.cx : adj.cx) * sw); ny = Math.round(adj.cy * sh * 1.15); }
+    else {                                                   // centro de la cara = franja más llena de la cabeza
+      const col = new Array(sw).fill(0);
+      for (let y = y0 + Math.round((neckY - y0) * 0.3); y < neckY; y++) for (let x = 0; x < sw; x++) if (op(x, y)) col[x]++;
+      let best = 0; const win = Math.round(sw * 0.22); bx = sw / 2;
+      for (let x = 0; x + win < sw; x++) { let n = 0; for (let i = x; i < x + win; i++) n += col[i]; if (n > best) { best = n; bx = Math.round(x + win / 2); } }
+    }
+    let x = bx; while (x < sw - 1 && (op(x + 1, ny) || op(x + 2, ny))) x++;   // avanza mientras siga siendo cara
+    NOSE_C[id] = { fx: (x - sw / 2) * im.width / sw, fy: (sh - ny) * im.width / sw };
+  }
+  const n = NOSE_C[id] || { fx: 90, fy: 420 }, k = im ? SPRITE_H / im.height : 0.2;
+  return { x: L.x + lf * (n.fx * k * L.scale - 1), y: L.y - n.fy * k * L.scale };
+}
 function head(f) { return { x: f.x + f.facing * 14 * f.scale, y: f.y - SPRITE_H * 0.84 * f.scale }; }
 function chest(f) { return { x: f.x, y: f.y - SPRITE_H * 0.55 * f.scale }; }
 function walkTo(F, f, x, speed, dt) {
@@ -2604,21 +2630,48 @@ const FATALS = {
     }
   } },
 
-  yubari: { end: 6.2, fat: 4.6, run(F, dt) {                // "Un solo dedo": camina tres pasos y se hace polvo
-    const { W, L, t } = F;
+  yubari: { end: 7.0, fat: 5.2, run(F, dt) {                // "Un solo dedo": índice en la nariz, "ping", tres pasos y polvo
+    const { W, L, t } = F, f = W.facing;
     L.fo.layers = [["base", 1]];
-    if (!F.arr) { W.fo.layers = [["base", 1]]; if (walkTo(F, W, L.x - W.facing * 78, 120, dt) || t > 1.6) { F.arr = t; W.fo.dy = 0; } return; }
-    const a = F.arr, away = W.facing;
-    W.fo.layers = [[t < a + 0.7 ? "finger" : "base", 1]];
-    at(F, a + 0.15, "tap", () => { sfx.f("f_ding", 1); const c = chest(L); particles.push({ x: c.x, y: c.y, r0: 4, life: 0.5, max: 0.5, kind: "ring", color: "#fff6c0" }); L.fo.tint = ["#ffffff", 0.8]; });
-    if (L.fo.tint && L.fo.tint[0] === "#ffffff") L.fo.tint[1] = Math.max(0, L.fo.tint[1] - dt * 2);
-    at(F, a + 0.7, "turn", () => { W.fo.facing = -W.facing; fatSay(F, "fatal"); });
-    if (t >= a + 1.0 && t < a + 2.5) {               // tres pasitos tambaleando
-      const st = (t - a - 1.0) / 0.5, ph = st % 1;
-      L.x += away * 40 * dt; L.fo.dy = -Math.abs(Math.sin(ph * Math.PI)) * 6; L.fo.rot = Math.sin(t * 9) * 0.12;
-      at(F, a + 1.25, "s1", () => sfx.land()); at(F, a + 1.75, "s2", () => sfx.land()); at(F, a + 2.25, "s3", () => sfx.land());
+    const sW = W.scale, kk = fatScaleK(W);
+    const tipX = (493 - 248) * kk * sW, tipY = (542 - 153) * kk * sW;            // punta del índice en la pose "poke"
+    const lf = L.fo.facing || L.facing;
+    const nose = noseOf(L, lf);
+    if (!F.arr) {
+      W.fo.layers = [["base", 1]];
+      if (walkTo(F, W, nose.x - f * (tipX + 2), 120, dt) || t > 1.8) { F.arr = t; W.fo.dy = 0; }
+      return;
     }
-    at(F, a + 2.8, "dust", () => {
+    const a = F.arr;
+    // a la altura justa: si la nariz está alta flota un poco; si está baja se agacha
+    const need = W.y - nose.y;
+    const lift = need > tipY ? need - tipY : 0, squat = need < tipY ? clamp(need / tipY, 0.75, 1) : 1;
+    const up = easeIO(c01(t, a, a + 0.45)) * (1 - easeIO(c01(t, a + 1.25, a + 1.6)));
+    const reach = easeIO(c01(t, a + 0.25, a + 0.75));                             // acerca el dedo despacio
+    const ping = t > a + 0.75 && t < a + 0.9 ? Math.sin((t - a - 0.75) / 0.15 * Math.PI) * 4 : 0;
+    const pokeOn = t > a + 0.2 && t < a + 1.3;
+    W.fo.layers = [[pokeOn ? "poke" : "base", 1]];
+    W.fo.dy = -lift * up + (pokeOn ? 0 : 0);
+    W.fo.sy = pokeOn ? lerp(1, squat, up) : 1;
+    W.fo.dx = pokeOn ? f * (-(1 - reach) * 26 + ping) : 0;
+    if (lift > 0 && up > 0.05 && Math.random() < 0.5) spawnGlow(W.x + rnd(-18, 18), W.y - 4 - lift * up * 0.5, "#fff2b0", 10, 0.4, 0, -20);
+    at(F, a + 0.78, "tap", () => {
+      sfx.f("f_ding", 1);
+      particles.push({ x: nose.x, y: nose.y, r0: 3, life: 0.55, max: 0.55, kind: "ring", color: "#fff6c0" });
+      particles.push({ x: nose.x, y: nose.y, vx: 0, vy: 0, life: 0.16, max: 0.16, kind: "burst", r: 22, rot: 0.3, color: "#fff4d8" });
+      L.fo.tint = ["#ffffff", 0.8]; game.shake = 2;
+    });
+    if (t > a + 0.78 && t < a + 1.0) L.fo.sx = 1 - Math.sin((t - a - 0.78) / 0.22 * Math.PI) * 0.05;   // la cabeza "recibe" el toque
+    else if (t >= a + 1.0 && t < a + 1.6) L.fo.sx = 1;
+    if (L.fo.tint && L.fo.tint[0] === "#ffffff") L.fo.tint[1] = Math.max(0, L.fo.tint[1] - dt * 2);
+    at(F, a + 1.4, "turn", () => { W.fo.facing = -f; fatSay(F, "fatal"); });
+    const b = a + 1.6, away = f;
+    if (t >= b && t < b + 1.5) {                     // tres pasitos tambaleando
+      const ph = ((t - b) / 0.5) % 1;
+      L.x += away * 40 * dt; L.fo.dy = -Math.abs(Math.sin(ph * Math.PI)) * 6; L.fo.rot = Math.sin(t * 9) * 0.12;
+      at(F, b + 0.25, "s1", () => sfx.land()); at(F, b + 0.75, "s2", () => sfx.land()); at(F, b + 1.25, "s3", () => sfx.land());
+    }
+    at(F, b + 1.8, "dust", () => {
       breakFighter(L, "base", "ash", { cols: 14, rows: 22, spread: 0.8, wind: away });
       debris.forEach((p) => { p.ashCol = "#cfc2a8"; });
       L.fo.hide = true; sfx.f("f_crumble", 1); puff(L.x, L.y - 40, "#d8cdb5", 8);
@@ -3578,7 +3631,7 @@ const FAT_INFO = {
   atlas:     [["Gigante", "Crece hasta tapar el cielo, le arranca la cabeza con dos dedos... y se la come."], ["Mazazo", "Martillazo al mentón que le vuela la cabeza. «¡Uy! Perdón... se te cayó algo.»"]],
   nocturna:  [["Eclipse", "Todo se oscurece, zarpazos... y sólo queda su sombra."], ["Luna de sangre", "La luna roja le cae encima y lo hace ceniza."]],
   viper:     [["Se lo traga entero", "Abre grande la boca y no deja ni las migas."], ["Veneno", "Una mordida venenosa lo derrite en un charco."]],
-  yubari:    [["Un solo dedo", "Un toque, tres pasos... y se hace polvo."], ["Palma de Buda", "Sin moverse: un OM que hace temblar la tierra y una palma gigante de oro que lo destroza."]],
+  yubari:    [["Un solo dedo", "Le pone el índice en la nariz, un \"ping\"... tres pasos y se hace polvo."], ["Palma de Buda", "Sin moverse: un OM que hace temblar la tierra y una palma gigante de oro que lo destroza."]],
   ratin:     [["Chiquito pero picante", "Lo deja tostado con su fuego y se vuelve ceniza."], ["Bomba de humo", "Cien cortes adentro de la nube. Nadie vio nada."]],
   yamamori:  [["A dormir", "Lo planta en la tierra a bastonazos... y brota un arbolito."], ["Jonrón", "Toma el bastón como un bate... y le vuela la cabeza fuera de la cancha."]],
   akuma:     [["Ejecución final", "Entra como un rayo, gira y le vuela la cabeza de un tajo... «No pierdas la cabeza.»"], ["Cerezo de sangre", "Un solo corte. Al enfundar, del cuello brota un cerezo de sangre… «Hasta la sangre es bella.»"]],
@@ -3796,7 +3849,7 @@ function drawFatalOverlay(F) {
   if (F.t > 0.4) drawEmbers(F.t, 26, clamp((F.t - 0.4) * 2, 0, 1) * 0.8);
   if (game.gallery && bar > 20) {
     ctx.textAlign = "center"; ctx.fillStyle = "#c9a0a6"; ctx.font = "12px monospace";
-    ctx.fillText(F.W.char.name.toUpperCase() + " · " + (F.name || "").toUpperCase() + "   ·   " + (IS_TOUCH ? "tocá para volver" : "ENTER / ESC para volver"), W / 2, H - 18);
+    ctx.fillText(F.W.char.name.toUpperCase() + "   ·   " + (IS_TOUCH ? "tocá para volver" : "ENTER / ESC para volver"), W / 2, H - 18);
     ctx.textAlign = "left";
   }
 }
@@ -3817,7 +3870,7 @@ function drawFatalTitle(F) {
   ctx.globalAlpha = clamp(ft * 6, 0, 1);
   bloodTitle(F.def.label || "FATALITY", W / 2, y, 92, ft, true);
   ctx.restore();
-  if (ft > 0.45 && F.name && !F.def.label) {
+  if (false && ft > 0.45 && F.name && !F.def.label) {     // el nombre de la fatality ya no se muestra (sólo el cartel FATALITY)
     ctx.save(); ctx.textAlign = "center"; ctx.globalAlpha = clamp((ft - 0.45) * 3, 0, 1);
     ctx.font = "bold 20px monospace"; ctx.fillStyle = "#ffd9c0"; ctx.shadowColor = "#000"; ctx.shadowBlur = 6;
     ctx.fillText("—  " + F.name.toUpperCase() + "  —", W / 2, y + 76);
@@ -4617,7 +4670,7 @@ const STATE_POSES = ["walk", "windup", "crouch", "jump", "block", "sweep", "fall
   "walk2", "hpunch", "hkick", "uppercut", "jumpkick", "lowpunch", "hurt2", "dizzy"];
 const POSES_MISSING = new Set(["viper_fall"]);   // la IA no lo quiso dibujar: cae girando
 const POSES_AVAILABLE = ROSTER.flatMap((r) => POSE_TYPES.concat(["stone", "burnt"], STATE_POSES).map((p) => r.id + "_" + p)).filter((k) => !POSES_MISSING.has(k))
-  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin", "akuma_spin1", "akuma_spin2", "maca_dthrow", "fx_rope", "kai_iai1", "kai_iai2", "kai_chiburi", "yamamori_batready", "yamamori_batswing", "yamamori_batfollow", "atlas_shieldup", "atlas_shieldslam", "fx_shield", "maca_dskin", "atlas_hamwind", "atlas_hamup", "fx_grapple", "kai_kflip", "kai_kgrab", "kai_ksnap", "atlas_pinch", "atlas_eat", "kai_nuki", "kai_chiup", "kai_noto", "kai_jodan", "kai_downcut", "kai_bow"]);       // poses de fatality
+  .concat(["kai_sheathe", "atlas_hug", "yubari_finger", "ratin_fire", "viper_swallow", "viper_full", "maca_hookup", "yamamori_bonk", "akuma_sheathe", "bruce_throw", "bruce_catch", "fx_boomerang", "fx_dagger", "akuma_kguard", "akuma_kspin", "akuma_spin1", "akuma_spin2", "maca_dthrow", "fx_rope", "kai_iai1", "kai_iai2", "kai_chiburi", "yamamori_batready", "yamamori_batswing", "yamamori_batfollow", "atlas_shieldup", "atlas_shieldslam", "fx_shield", "maca_dskin", "atlas_hamwind", "atlas_hamup", "fx_grapple", "kai_kflip", "kai_kgrab", "kai_ksnap", "atlas_pinch", "atlas_eat", "kai_nuki", "kai_chiup", "kai_noto", "kai_jodan", "kai_downcut", "kai_bow", "yubari_poke"]);       // poses de fatality
 const POSE_IMG = {};
 (function preloadPoses() {
   for (const key of POSES_AVAILABLE) {
