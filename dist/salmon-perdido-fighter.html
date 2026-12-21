@@ -1451,8 +1451,35 @@ function spawnBlockSpark(x, y) {
     particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: .22, max: .22, kind: "spark", color: "#bcd4ff" });
   }
 }
+/* ---- impacto: destello en estrella, gotas de sangre que manchan el piso, golpe de cámara ---- */
+let stains = [];
+function impactFx(x, y, kind, dir) {
+  const lvl = kind === "light" || kind === "lkick" ? 0 : kind === "mpunch" || kind === "projectile" ? 1 : 2;
+  particles.push({ x, y, vx: 0, vy: 0, life: 0.13 + lvl * 0.03, max: 0.13 + lvl * 0.03, kind: "burst", r: 26 + lvl * 16, rot: Math.random() * 6, color: lvl === 2 ? "#ffcf5a" : "#fff4d8" });
+  const nb = [2, 6, 12][lvl];
+  for (let i = 0; i < nb; i++) {
+    const sp = 120 + Math.random() * 260 * (1 + lvl * 0.4), a = -0.6 + (Math.random() - 0.5) * 1.6;
+    particles.push({ x, y: y + (Math.random() - 0.5) * 14, vx: dir * Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 1.6, max: 1.6, kind: "blood", r: 1.4 + Math.random() * (1.6 + lvl) });
+  }
+  if (!FAT) CAM.kick = Math.max(CAM.kick || 0, [0.012, 0.028, 0.055][lvl]);
+}
+function drawStains() {
+  for (const s of stains) {
+    ctx.fillStyle = "rgba(96,6,14," + s.a + ")";
+    ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r, s.r * 0.3, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(160,20,30," + s.a * 0.6 + ")";
+    ctx.beginPath(); ctx.ellipse(s.x - s.r * 0.2, s.y - s.r * 0.06, s.r * 0.45, s.r * 0.12, 0, 0, 7); ctx.fill();
+  }
+}
 function updateParticles(dt) {
   for (const p of particles) {
+    if (p.kind === "blood") {
+      p.vy += 980 * dt;
+      if (p.y + p.vy * dt >= GROUND + 2) {
+        p.life = 0;
+        if (!FAT) { stains.push({ x: p.x, y: GROUND + 2 + Math.random() * 10, r: p.r * (2 + Math.random() * 2), a: 0.55 + Math.random() * 0.3 }); if (stains.length > 90) stains.shift(); }
+      }
+    }
     p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.kind === "dust") p.vy += 120 * dt;
     if (p.kind === "spark") p.vy += 260 * dt;
@@ -1577,7 +1604,7 @@ function beginRound() {
   const finalR = game.wins[0] >= WINS_NEEDED - 1 && game.wins[1] >= WINS_NEEDED - 1;
   ann.say(finalR ? "Final round" : "Round " + game.round, [finalR ? "final" : "round" + Math.min(5, game.round)]);
   game.scene = "fight";
-  projectiles = []; particles = []; debris = []; FAT = null;
+  projectiles = []; particles = []; debris = []; stains = []; FAT = null;
   sfx.gong();
   music.start();
 }
@@ -1689,6 +1716,7 @@ function applyHit(attacker, victim, d, kind, isRope) {
   const cx = (attacker.x + victim.x) / 2, cy = victim.y - 58;
   spawnSpark(cx, cy, kind === "heavy" || kind === "hpunch" || kind === "upper" || kind === "dash" || kind === "grab" ? "#ffd24a" : "#fff2c4",
     kind === "light" || kind === "lkick" ? 8 : 14);
+  impactFx(cx, cy, kind, victim.x < attacker.x ? -1 : 1);
   game.hitstop = HITSTOP[kind] || 0.05;
   game.shake = kind === "light" || kind === "lkick" ? 4 : kind === "mpunch" ? 6 : kind === "heavy" || kind === "hpunch" || kind === "mkick" ? 9 : 11;
 }
@@ -3409,7 +3437,7 @@ function update(dt) {
           let canBlock = target.blocking && target.grounded && (!p.low || target.crouching);   // la onda por el piso se bloquea agachado
           if (canBlock) { target.blockHit(2, 0.26, 120, p.x); spawnBlockSpark(p.x, p.y); }
           else {
-            target.hurt(p.dmg, p.stun, 220, -40, p.x, "projectile");
+            target.hurt(p.dmg, p.stun, 220, -40, p.x, "projectile"); impactFx(target.x, target.y - 58, "projectile", target.x < p.x ? -1 : 1);
             sfx.projHit();
             spawnSpark(p.x, p.y, p.color, 14);
             game.shake = 8; game.hitstop = 0.05;
@@ -3601,7 +3629,7 @@ function playFatalDemo(id, kind) {
   game.f2.hp = 0;
   game.timer = ROUND_TIME;
   game.scene = "fight"; game.sceneT = 0;
-  projectiles = []; particles = []; debris = []; FAT = null;
+  projectiles = []; particles = []; debris = []; stains = []; FAT = null;
   game.redFlash = 0; game.callout = null; game.shake = 0;
   game.roundState = "finish";
   game.finish = { t: 0, winner: 1, done: false, after: 0, fatality: false };
@@ -3947,6 +3975,7 @@ function renderScene() {
     rg.addColorStop(0, "rgba(4,2,8," + FAT.dim * 0.6 + ")"); rg.addColorStop(1, "rgba(10,0,4," + Math.min(0.93, FAT.dim * 1.7) + ")");
     ctx.fillStyle = rg; ctx.fillRect(-W, -50, W * 3, H + 100);
   }   // escenario oscuro, como en MK
+  drawStains();
   for (const p of particles) if (p.kind === "dust") drawParticle(p);
   drawShadow(f1); drawShadow(f2);
   if (FAT && FAT.def.under) FAT.def.under(FAT);                // cosas que van detrás de los luchadores
@@ -3954,11 +3983,12 @@ function renderScene() {
   for (const pr of projectiles) drawProjectile(pr);
   for (const p of particles) if (p.kind === "smoke") drawParticle(p);
   ctx.globalCompositeOperation = "lighter";                // brillos aditivos
-  for (const p of particles) if (p.kind === "glow") drawParticle(p);
+  for (const p of particles) if (p.kind === "glow" || p.kind === "burst") drawParticle(p);
   ctx.globalCompositeOperation = "source-over";
-  for (const p of particles) if (p.kind === "spark" || p.kind === "ring") drawParticle(p);
+  for (const p of particles) if (p.kind === "spark" || p.kind === "ring" || p.kind === "blood") drawParticle(p);
   drawDebris();
   if (FAT && FAT.def.draw) FAT.def.draw(FAT);
+  drawGroundFog(game.sceneT);
   drawAmb(true);
   if (FAT && FAT.def.top) FAT.def.top(FAT);
   drawCallout();
@@ -4031,6 +4061,19 @@ function drawParticle(p) {
     g.addColorStop(0, p.color); g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.globalAlpha = a * 0.8; ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (p.kind === "burst") {                // destello del golpe: estrella de rayos
+    const k = 1 - a, rr = p.r * (0.55 + k * 0.7);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+    ctx.globalAlpha = a; ctx.fillStyle = p.color;
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const ang = i * Math.PI / 8, rad = i % 2 ? rr * 0.28 : rr * (i % 4 ? 0.75 : 1); ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad); }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, rr * 0.3, 0, 7); ctx.fill();
+    ctx.restore(); ctx.globalAlpha = 1;
+  } else if (p.kind === "blood") {
+    ctx.fillStyle = "#8e0a16"; ctx.globalAlpha = Math.min(1, a * 3);
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r, p.r * 1.3, Math.atan2(p.vy, p.vx), 0, 7); ctx.fill();
     ctx.globalAlpha = 1;
   } else if (p.kind === "dust") {
     ctx.fillStyle = `rgba(200,205,225,${a * .5})`;
@@ -4382,13 +4425,14 @@ function updateCam() {
     tx = (f1.x + f2.x) / 2;
   }
   const k = Math.min(1, dt * 3.2);
+  CAM.kick = (CAM.kick || 0) * Math.pow(0.0005, dt);
   CAM.z += (tz - CAM.z) * k;
   const half = W / (2 * CAM.z);
   CAM.x += (clamp(tx, half, W - half) - CAM.x) * k;
   CAM.x = clamp(CAM.x, half, W - half);
 }
 function applyCam() {
-  ctx.translate(W / 2, CAM_PIVOT_Y); ctx.scale(CAM.z, CAM.z); ctx.translate(-CAM.x, -CAM_PIVOT_Y);
+  const zz = CAM.z + (CAM.kick || 0); ctx.translate(W / 2, CAM_PIVOT_Y); ctx.scale(zz, zz); ctx.translate(-CAM.x, -CAM_PIVOT_Y);
 }
 
 /* ---------- stages ---------- */
@@ -4413,17 +4457,17 @@ function stageBlur(id, img, dw, dh) {                      // fondo un poco dese
 }
 // luz de cada escenario: color del borde iluminado, de qué lado viene, y el tono ambiente que tiñe a los luchadores
 const STAGE_LIGHT = {
-  dojo:       { rim: "#ffcf8a", side: -1, amb: "#4a3020", a: 0.10 },
-  hechiceria: { rim: "#c99bff", side: 1,  amb: "#2a1840", a: 0.16 },
-  laberinto:  { rim: "#86e8ff", side: 1,  amb: "#0e2a3a", a: 0.16 },
-  espejos:    { rim: "#d4b0ff", side: -1, amb: "#20142e", a: 0.16 },
-  muelle:     { rim: "#d4e4ff", side: -1, amb: "#26303c", a: 0.13 },
-  oceano:     { rim: "#90ecff", side: 1,  amb: "#0a2a3c", a: 0.18 },
-  sparta:     { rim: "#fff0c8", side: 1,  amb: "#5a4020", a: 0.08 },
-  flotante:   { rim: "#ffc890", side: -1, amb: "#3a2a30", a: 0.10 },
-  aldea:      { rim: "#ffd8a0", side: 1,  amb: "#3a2e20", a: 0.10 },
-  templo:     { rim: "#ffb870", side: -1, amb: "#3a2010", a: 0.12 },
-  bosque:     { rim: "#c8ffb0", side: 1,  amb: "#1a2e18", a: 0.14 },
+  dojo:       { rim: "#ffcf8a", side: -1, amb: "#4a3020", a: 0.10, refl: 0.16, fog: "200,170,140", fa: 0.10 },
+  hechiceria: { rim: "#c99bff", side: 1,  amb: "#2a1840", a: 0.16, refl: 0.12, fog: "150,110,220", fa: 0.16 },
+  laberinto:  { rim: "#86e8ff", side: 1,  amb: "#0e2a3a", a: 0.16, refl: 0,    fog: "120,200,230", fa: 0.18 },
+  espejos:    { rim: "#d4b0ff", side: -1, amb: "#20142e", a: 0.16, refl: 0.30, fog: "180,150,230", fa: 0.12 },
+  muelle:     { rim: "#d4e4ff", side: -1, amb: "#26303c", a: 0.13, refl: 0.10, fog: "200,215,235", fa: 0.22 },
+  oceano:     { rim: "#90ecff", side: 1,  amb: "#0a2a3c", a: 0.18, refl: 0.22, fog: "150,220,240", fa: 0.22 },
+  sparta:     { rim: "#fff0c8", side: 1,  amb: "#5a4020", a: 0.08, refl: 0,    fog: "230,200,150", fa: 0.14 },
+  flotante:   { rim: "#ffc890", side: -1, amb: "#3a2a30", a: 0.10, refl: 0,    fog: "235,225,220", fa: 0.22 },
+  aldea:      { rim: "#ffd8a0", side: 1,  amb: "#3a2e20", a: 0.10, refl: 0,    fog: "240,200,210", fa: 0.14 },
+  templo:     { rim: "#ffb870", side: -1, amb: "#3a2010", a: 0.12, refl: 0.10, fog: "220,170,120", fa: 0.14 },
+  bosque:     { rim: "#c8ffb0", side: 1,  amb: "#1a2e18", a: 0.14, refl: 0,    fog: "170,220,170", fa: 0.20 },
 };
 let FCV = null, FCTX = null, RCV = null, RCTX = null;
 function drawLit(f) {
@@ -4435,7 +4479,8 @@ function drawLit(f) {
   }
   FCTX.setTransform(1, 0, 0, 1, 0, 0); FCTX.globalCompositeOperation = "source-over"; FCTX.globalAlpha = 1;
   FCTX.clearRect(0, 0, FCV.width, FCV.height);
-  FCTX.setTransform(MAINCTX.getTransform());
+  const MT = MAINCTX.getTransform();
+  FCTX.setTransform(MT);
   ctx = FCTX;
   try { drawFighter(f); } finally { ctx = MAINCTX; }
   FCTX.setTransform(1, 0, 0, 1, 0, 0);
@@ -4449,9 +4494,30 @@ function drawLit(f) {
   RCTX.globalCompositeOperation = "source-in"; RCTX.fillStyle = L.rim; RCTX.fillRect(0, 0, RCV.width, RCV.height);
   RCTX.globalCompositeOperation = "destination-out"; RCTX.drawImage(FCV, -L.side * d, d * 0.35);
   MAINCTX.save(); MAINCTX.setTransform(1, 0, 0, 1, 0, 0);
+  if (L.refl > 0 && !f.ko) {                                 // reflejo en el piso brillante
+    const gy = MT.d * GROUND + MT.f;
+    MAINCTX.save(); MAINCTX.beginPath(); MAINCTX.rect(0, gy, FCV.width, FCV.height - gy); MAINCTX.clip();
+    MAINCTX.setTransform(1, 0, 0, -1, 0, 2 * gy); MAINCTX.globalAlpha = L.refl; MAINCTX.drawImage(FCV, 0, 0);
+    MAINCTX.restore();
+  }
   MAINCTX.drawImage(FCV, 0, 0);
   MAINCTX.globalCompositeOperation = "lighter"; MAINCTX.globalAlpha = 0.6; MAINCTX.drawImage(RCV, 0, 0);
   MAINCTX.restore();
+}
+function drawGroundFog(t) {                                // niebla baja que se mueve despacio y tapa un poco los pies
+  if (GFX < 1) return;
+  const L = STAGE_LIGHT[game.stage] || STAGE_LIGHT.dojo;
+  const g = ctx.createLinearGradient(0, GROUND - 60, 0, GROUND + 70);
+  g.addColorStop(0, "rgba(" + L.fog + ",0)"); g.addColorStop(0.55, "rgba(" + L.fog + "," + L.fa * 0.7 + ")"); g.addColorStop(1, "rgba(" + L.fog + "," + L.fa * 0.25 + ")");
+  ctx.fillStyle = g; ctx.fillRect(-W, GROUND - 60, W * 3, 130);
+  for (let i = 0; i < 6; i++) {
+    const span = W * 1.8, sp = (i % 2 ? 1 : -1) * (8 + i * 3);
+    const x = ((i * 337 + t * sp) % span + span) % span - W * 0.4, y = GROUND + 4 + (i % 3) * 9;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, 190);
+    rg.addColorStop(0, "rgba(" + L.fog + "," + L.fa + ")"); rg.addColorStop(1, "rgba(" + L.fog + ",0)");
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.22); ctx.translate(-x, -y);
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(x, y, 190, 0, 7); ctx.fill(); ctx.restore();
+  }
 }
 let BL1 = null, BL2 = null;
 function drawBloom() {                                     // las luces brillantes "sangran" un poco: sensación de cine
@@ -6041,26 +6107,75 @@ function cursorBox(x, y, cell, color, label, bottom) {
 
 /* ---------- versus splash ---------- */
 function drawVersus() {
-  ctx.fillStyle = "#000a"; ctx.fillRect(0, 0, W, H);
-  const c1 = byId(game.pick1), c2 = byId(game.pick2);
-  drawBigBust(c1, W * 0.28, GROUND - 10, 1, game.sceneT);
-  drawBigBust(c2, W * 0.72, GROUND - 10, -1, game.sceneT + 3);
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#ffd24a"; ctx.font = "bold 70px monospace";
-  ctx.strokeStyle = "#000"; ctx.lineWidth = 6;
-  ctx.strokeText("VS", W / 2, H / 2); ctx.fillText("VS", W / 2, H / 2);
-  ctx.fillStyle = "#eef2ff"; ctx.font = "bold 20px monospace";
-  ctx.fillText(c1.name.toUpperCase(), W * 0.28, 70);
-  ctx.fillText(c2.name.toUpperCase(), W * 0.72, 70);
-  ctx.fillStyle = "#8b95b8"; ctx.font = "12px monospace";
-  ctx.fillText(c1.tag, W * 0.28, 92);
-  ctx.fillText(c2.tag, W * 0.72, 92);
-  // frase característica (aparece escalonada)
-  ctx.font = "italic 13px monospace";
-  ctx.fillStyle = "#e7ecff";
-  if (game.sceneT > 0.35) wrapText("« " + TAUNT[c1.id] + " »", W * 0.28, H - 78, 260, 16);
-  if (game.sceneT > 1.35) wrapText("« " + TAUNT[c2.id] + " »", W * 0.72, H - 78, 260, 16);
-  ctx.textAlign = "left";
+  const t = game.sceneT, c1 = byId(game.pick1), c2 = byId(game.pick2);
+  const eo = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const in1 = eo(t / 0.45), in2 = eo((t - 0.15) / 0.45);
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0, 0, W, H);
+  // dos paneles en diagonal con el color de cada luchador
+  const panel = (left, col, k) => {
+    ctx.save();
+    ctx.beginPath();
+    if (left) { ctx.moveTo(-W * (1 - k), 0); ctx.lineTo(W * 0.56 - W * (1 - k), 0); ctx.lineTo(W * 0.44 - W * (1 - k), H); ctx.lineTo(-W * (1 - k), H); }
+    else { ctx.moveTo(W * 0.56 + W * (1 - k), 0); ctx.lineTo(W * 2, 0); ctx.lineTo(W * 2, H); ctx.lineTo(W * 0.44 + W * (1 - k), H); }
+    ctx.closePath(); ctx.clip();
+    const g = ctx.createLinearGradient(left ? 0 : W, 0, W / 2, H);
+    g.addColorStop(0, col); g.addColorStop(1, "rgba(8,6,14,.92)");
+    ctx.globalAlpha = 0.55; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(255,255,255,.05)"; ctx.lineWidth = 2;        // líneas de velocidad
+    for (let i = 0; i < 14; i++) { const y = ((i * 47 + t * (left ? 220 : -220)) % H + H) % H; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y + 30); ctx.stroke(); }
+    ctx.restore();
+  };
+  panel(true, c1.col.trim || "#ffd24a", in1);
+  panel(false, c2.col.trim || "#ffd24a", in2);
+  // los luchadores entran deslizando, grandes, con la luz del escenario
+  const bust = (ch, x, face, tt) => {
+    ctx.save(); ctx.translate(x, H + 70); ctx.scale(2.35, 2.35);
+    drawLit(puppet(ch, face, tt)); ctx.restore();
+  };
+  bust(c1, W * 0.25 - (1 - in1) * 420, 1, t);
+  bust(c2, W * 0.75 + (1 - in2) * 420, -1, t + 3);
+  // rayo en la diagonal
+  if (t > 0.3) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(255,220,140," + (0.5 + 0.5 * Math.sin(t * 30)) + ")"; ctx.lineWidth = 3; ctx.shadowColor = "#ffcc55"; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.moveTo(W * 0.56, 0);
+    for (let i = 1; i <= 12; i++) { const k = i / 12; ctx.lineTo(lerp(W * 0.56, W * 0.44, k) + Math.sin(i * 7.3 + Math.floor(t * 18)) * 9, H * k); }
+    ctx.stroke(); ctx.restore();
+  }
+  // placas con nombre
+  const plate = (ch, x, right, k) => {
+    ctx.save(); ctx.globalAlpha = clamp(k, 0, 1);
+    const w = 280, y = 40, px = right ? x - w + (1 - k) * 80 : x - (1 - k) * 80;
+    hudPlate(px, y, w, 54, 16, right);
+    ctx.fillStyle = "rgba(10,8,16,.82)"; ctx.fill(); goldStroke(y, y + 54, 2);
+    ctx.textAlign = right ? "right" : "left"; ctx.fillStyle = "#fff3d6"; ctx.shadowColor = "#000"; ctx.shadowBlur = 6;
+    ctx.font = "900 30px system-ui, 'Segoe UI', Roboto, sans-serif";
+    ctx.fillText(ch.name.toUpperCase(), right ? px + w - 18 : px + 18, y + 34);
+    ctx.font = "600 12px system-ui, 'Segoe UI', Roboto, sans-serif"; ctx.fillStyle = "#d9b45a";
+    ctx.fillText(ch.tag, right ? px + w - 18 : px + 18, y + 50);
+    ctx.restore();
+  };
+  plate(c1, 30, false, eo((t - 0.25) / 0.3));
+  plate(c2, W - 30, true, eo((t - 0.4) / 0.3));
+  // VS: golpe de entrada con destello
+  if (t > 0.45) {
+    const k = clamp((t - 0.45) / 0.18, 0, 1), sc = 2.2 - eo(k) * 1.2;
+    ctx.save(); ctx.translate(W / 2, H / 2 - 10); ctx.scale(sc, sc); ctx.rotate(-0.08);
+    ctx.font = "italic 900 86px system-ui, 'Segoe UI', Roboto, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const vg = ctx.createLinearGradient(0, -40, 0, 40); vg.addColorStop(0, "#fffbe6"); vg.addColorStop(0.5, "#ffc93a"); vg.addColorStop(1, "#a0520a");
+    ctx.lineWidth = 10; ctx.strokeStyle = "#140c04"; ctx.strokeText("VS", 0, 0);
+    ctx.shadowColor = "#ff9a20"; ctx.shadowBlur = 22; ctx.fillStyle = vg; ctx.fillText("VS", 0, 0);
+    ctx.restore();
+    if (k < 1) { ctx.fillStyle = "rgba(255,240,200," + (1 - k) * 0.6 + ")"; ctx.fillRect(0, 0, W, H); }
+  }
+  // frases y escenario
+  ctx.font = "italic 600 14px system-ui, 'Segoe UI', Roboto, sans-serif"; ctx.shadowColor = "#000"; ctx.shadowBlur = 6;
+  ctx.fillStyle = "#f4ecff";                                  // frases debajo de los nombres (abajo las taparían los botones del celular)
+  ctx.textAlign = "left"; if (t > 0.35) wrapText("« " + TAUNT[c1.id] + " »", 48, 116, 300, 17);
+  ctx.textAlign = "right"; if (t > 1.35) wrapText("« " + TAUNT[c2.id] + " »", W - 48, 116, 300, 17);
+  ctx.textAlign = "center"; ctx.font = "700 12px system-ui, 'Segoe UI', Roboto, sans-serif"; ctx.fillStyle = "#d9b45a";
+  if (STAGE_NAME[game.stage]) ctx.fillText("ESCENARIO · " + STAGE_NAME[game.stage].toUpperCase(), W / 2, H - 18);
+  ctx.shadowBlur = 0; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
 }
 function wrapText(txt, cx, y, maxW, lh) {
   const words = txt.split(" "); let line = "", yy = y;
