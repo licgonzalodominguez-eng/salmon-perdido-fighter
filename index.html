@@ -2188,10 +2188,10 @@ function drawHide(B, L, x, q) {
   ctx.drawImage(c, x - w / 2, GROUND + 4 - h, w, h); ctx.restore();
 }
 
-function bloodTree(x, y, sc, t0) {                           // un cerezo hecho de sangre que crece desde el cuello
+function bloodTree(x, y, sc, t0, big = 1) {                  // un cerezo hecho de sangre (big: más alto, para crecer desde el piso)
   const T = { segs: [], tips: [], petals: [], ground: [], x, y, t0 };
   let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const k = Math.min(1.2, sc / 1.4);
+  const k = Math.min(1.2, sc / 1.4) * big;
   (function br(x0, y0, ang, len, w, d, ts) {
     const x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len, dur = 0.16 + 0.05 * d;
     const bend = (R() - 0.5) * len * 0.35;
@@ -3213,14 +3213,27 @@ const FATALS2 = {
     at(F, 0.95 + D, "dash", () => {                                     // pasa como un rayo y queda de espaldas, atrás del rival
       W.x = clamp(L.x + f * 140, MINX, MAXX); F.flash = 0.15; game.shake = 6;
       sfx.f("katana", 1); sfx.swing(true); F.dashT = t;
+      const ny = L.y - SPRITE_H * neckOf(L) * L.scale;                  // al atravesarlo, estalla la sangre hacia donde va el corte
+      F.spray = []; F.drops = [];
+      for (let i = 0; i < 90; i++) { const hy = ny + rnd(-6, SPRITE_H * 0.35 * L.scale);
+        F.spray.push({ x: L.x + rnd(-10, 10), y: hy, vx: f * rnd(30, 230) + rnd(-40, 40), vy: rnd(-330, -40), r: rnd(1.5, 4) }); }
+      sfx.f("f_slashes", 0.6); hitFx && hitFx(L, "#c0001a");
     });
+    if (F.spray) {                                                      // gotas con gravedad: al tocar el piso dejan charco
+      for (const d of F.spray) { d.vy += 900 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+        if (d.y >= GROUND) { d.dead = true; F.drops.push({ x: d.x, r: d.r * rnd(1.6, 2.6), t }); } }
+      F.spray = F.spray.filter((d) => !d.dead);
+    }
     W.fo.layers = [[t < 0.7 ? (near ? "kguard" : "walk") : t < 1.0 ? "kguard" : t < 1.35 ? "crouch" : t < 0.95 + D ? "sheathe" : t < 1.9 + D ? "kspin" : "sheathe", 1]];
     at(F, 2.3 + D, "click", () => sfx.f("f_sheathe", 1));
     L.fo.layers = [["base", 1]];
     L.fo.dx = t < 0.95 + D ? Math.sin(t * 9) * 2 : 0;
     at(F, 2.35 + D, "bloom", () => {                                    // recién al enfundar, la cabeza se separa y brota el árbol
       F.dc = decapStart(L, -f, { vx: 35, vy: -40, va: 1.2 }); L.fo.hide = true;
-      F.tree = bloodTree(F.dc.p0.x, F.dc.p0.y, L.scale, t);
+      let tx = L.x + f * 70;                                            // el cerezo brota donde cayó la sangre
+      if (F.drops && F.drops.length > 8) { const xs = F.drops.map((d) => d.x).sort((a, b) => a - b); tx = xs[(xs.length * 0.5) | 0]; }
+      tx = L.x + f * clamp((tx - L.x) * f, 30, 62);                   // entre los dos, sin taparlo a Akuma
+      F.treeX = tx; F.tree = bloodTree(tx, GROUND, L.scale, t, 1.35);
       game.shake = 8; sfx.f("f_slashes", 0.5); sfx.heavy();
     });
     if (F.dc) decapUpdate(F.dc, L, dt, t > 4.2 + D);
@@ -3247,6 +3260,19 @@ const FATALS2 = {
       const y = L.y - SPRITE_H * neckOf(L) * L.scale, w = 26 * L.scale;
       ctx.save(); ctx.strokeStyle = "#c0001a"; ctx.globalAlpha = 0.8 * c01(t, 1.3, 2.2); ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(L.x - w, y + 2); ctx.lineTo(L.x + w, y - 2); ctx.stroke(); ctx.restore();
+    }
+    if (F.drops && F.drops.length) {                                     // charcos donde cayó la sangre
+      ctx.save(); ctx.globalAlpha = 0.9 * (1 - c01(t, 7.2, 8.0));
+      for (const d of F.drops) { const g = c01(t, d.t, d.t + 0.25); ctx.fillStyle = "#6a0010";
+        ctx.beginPath(); ctx.ellipse(d.x, GROUND + 2, d.r * (0.6 + g * 0.8), d.r * 0.35, 0, 0, 7); ctx.fill(); }
+      if (F.treeX != null) { const g = easeIO(c01(t, 3.45, 4.0));             // el charco se junta y sube por el tronco
+        ctx.fillStyle = "#5a000c"; ctx.beginPath(); ctx.ellipse(F.treeX, GROUND + 3, 22 + 26 * g, 4 + 3 * g, 0, 0, 7); ctx.fill(); }
+      ctx.restore();
+    }
+    if (F.spray && F.spray.length) {
+      ctx.save(); ctx.fillStyle = "#b0081f";
+      for (const d of F.spray) { ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r, d.r * 1.4, Math.atan2(d.vy, d.vx) + 1.57, 0, 7); ctx.fill(); }
+      ctx.restore();
     }
     if (F.dc) decapDraw(F.dc, L);
     if (F.tree) bloodTreeDraw(F.tree, t);
@@ -3707,7 +3733,7 @@ const FAT_INFO = {
   yubari:    [["Un solo dedo", "Le pone el índice en la nariz, un \"ping\"... tres pasos y se hace polvo."], ["Palma de Buda", "Sin moverse: un OM que hace temblar la tierra y una palma gigante de oro que lo destroza."]],
   ratin:     [["Chiquito pero picante", "Lo deja tostado con su fuego y se vuelve ceniza."], ["Bomba de humo", "Cien cortes adentro de la nube. Nadie vio nada."]],
   yamamori:  [["A dormir", "Lo planta en la tierra a bastonazos... y brota un arbolito."], ["Jonrón", "Toma el bastón como un bate... y le vuela la cabeza fuera de la cancha."]],
-  akuma:     [["Ejecución final", "Entra como un rayo, gira y le vuela la cabeza de un tajo... «No pierdas la cabeza.»"], ["Cerezo de sangre", "Paso atrás, se agacha y envaina... un solo corte. Al enfundar, del cuello brota un cerezo de sangre… «Hasta la sangre es bella.»"]],
+  akuma:     [["Ejecución final", "Entra como un rayo, gira y le vuela la cabeza de un tajo... «No pierdas la cabeza.»"], ["Cerezo de sangre", "Paso atrás, se agacha y envaina... un solo corte. Lo atraviesa, la sangre salta al piso y al enfundar, de ese charco brota un cerezo de sangre… «Hasta la sangre es bella.»"]],
   maca:      [["Garra colgante", "La garra da una vuelta en el aire, lo engancha por la espalda y le sale por la garganta."], ["Despellejado vivo", "Lo despelleja vivo de la cabeza a los pies... y deja el cuero tirado en el piso."]],
 };
 const BRUTAL_INFO = ["Paliza total", "Una paliza de 12 golpes seguidos y el rival vuela en pedazos."];
