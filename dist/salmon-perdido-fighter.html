@@ -71,6 +71,15 @@
   body.touch canvas{width:100%;height:100%;object-fit:contain}
   @media (orientation:portrait){ body.touch .rotate{display:block} }
 
+  /* pantalla completa siempre: el juego ocupa toda la ventana, sin recuadro ni texto abajo */
+  body{padding:0;gap:0;position:fixed;top:0;left:0;right:0;bottom:0;overflow:hidden;overscroll-behavior:none;display:block;background:#000}
+  .tag, .hint{display:none}
+  .wrap{position:absolute;inset:0;width:100%;height:100%}
+  .frame{position:absolute;inset:0;width:100%;height:100%;border-radius:0;aspect-ratio:auto;box-shadow:none;background:#000}
+  canvas{object-fit:contain}
+  #fsBtn{position:fixed;right:50px;top:8px;z-index:20;width:34px;height:34px;border-radius:8px;border:1px solid #ffffff30;
+    background:rgba(18,24,38,.6);color:#eef2ff;font-size:17px;line-height:1;cursor:pointer}
+  :fullscreen #fsBtn{display:none}
   #touchToggle{position:fixed;right:8px;top:8px;z-index:20;width:34px;height:34px;
     border-radius:8px;border:1px solid #ffffff30;background:rgba(18,24,38,.6);color:#eef2ff;
     font-size:16px;line-height:1;cursor:pointer}
@@ -111,6 +120,7 @@
     </div>
   </div>
   <button id="touchToggle" title="Controles en pantalla">📱</button>
+  <button id="fsBtn" title="Pantalla completa">⛶</button>
   <div class="hint">
     <b>P1</b>: flechas mover · Q/W/E golpe suave/medio/fuerte · A/S/D patada suave/media/fuerte · X especial · C especial 2 · Z bloquear · V arrojadizo<br>
     <b>P2</b>: I J K L mover · Y/U/O golpes · B/N/, patadas · . especial · / especial 2 · H bloquear · ; arrojadizo<br>
@@ -808,7 +818,7 @@ const ROSTER = [
     th:{name:"Bomba de Tinta", shape:"energy", pcolor:"#a89bff", speed:330, vy:-330, g:1100, r:13, dmg:8, cd:1.1},
     mv:{ light:{ startup:0.06, active:0.05, recovery:0.14, dmg:6, reach:[24,70], kb:130 },
          heavy:{ startup:0.14, active:0.08, recovery:0.28, dmg:11, reach:[20,92], kb:260, pop:-80 } },
-    sp3:{name:"Salto Fantasma", kind:"teleport", smoke:"#a89bff", cost:34},
+    sp3:{name:"Salto Fantasma", kind:"teleport", smoke:"#a89bff", cost:34, seq:["D", "B"], label:"↓ ← + Golpe"},   // como el teletransporte clásico: abajo, atrás y piña
     sp2:{name:"Capa Fantasma", kind:"dash", iframes:true, cost:30},
     sp:{name:"Bola de Energía", kind:"projectile", shape:"energy", pcolor:"#8f7fff", speed:470, r:16, dmg:11, cost:38} },
   { id:"lupita", name:"Lupita", tag:"Princesa Hechicera",
@@ -1027,8 +1037,9 @@ class Fighter {
     const P = input.punch || input.punch2 || input.punch3, K = input.kick || input.kick2 || input.kick3;
     if (!P && !K) return 0;
     for (const m of MOTIONS) {
-      if (!spOf(this.char, m.slot)) continue;
-      if ((m.btn === "P" ? P : K) && this.matchMotion(m.seq)) return m.slot;
+      const sp = spOf(this.char, m.slot);
+      if (!sp) continue;
+      if ((m.btn === "P" ? P : K) && this.matchMotion(sp.seq || m.seq)) return m.slot;   // un especial puede tener su propia combinación
     }
     return 0;
   }
@@ -5771,13 +5782,28 @@ function tri(x1, y1, x2, y2, x3, y3) {
 /* ---------- HUD ---------- */
 /* ---------- HUD: barras con marco metálico, retratos, reloj y rondas ---------- */
 const PORTRAIT = {};
+const PORTRAIT_ADJ = { viper: { cx: 0.6, cy: 0.15, s: 0.3 }, michiloco: { dx: 0.15 }, ratin: { dx: 0.12 } };                                    // ajustes finos por personaje si el recorte automático no queda bien
 function portraitOf(ch, facing) {                          // la cara del luchador, recortada de su sprite
   const key = ch.id + facing;
   if (PORTRAIT[key]) return PORTRAIT[key];
   const im = SPRITES[ch.id];
   if (!im || !im.width) return null;
   const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
-  const neck = NECK[ch.id] || 0.66, sz = im.height * 0.34, cy = im.height * (1 - neck - 0.12), cx = im.width / 2;
+  // busca la cabeza en el dibujo: desde el primer píxel visible de arriba hasta el cuello,
+  // y centra el recorte en la parte más "llena" de esa franja (la cara, no el arma ni la oreja suelta)
+  const sw = 160, sh = Math.round(160 * im.height / im.width), tc = document.createElement("canvas"); tc.width = sw; tc.height = sh;
+  const tg = tc.getContext("2d"); tg.drawImage(im, 0, 0, sw, sh);
+  const px = tg.getImageData(0, 0, sw, sh).data, op = (x, y) => px[(y * sw + x) * 4 + 3] > 60;
+  const neckY = Math.round(sh * (1 - (NECK[ch.id] || 0.66)));
+  let y0 = 0; while (y0 < neckY && ![...Array(sw).keys()].some((x) => op(x, y0))) y0++;
+  const col = new Array(sw).fill(0);
+  for (let y = y0 + Math.round((neckY - y0) * 0.3); y < neckY; y++) for (let x = 0; x < sw; x++) if (op(x, y)) col[x]++;
+  let best = 0, bx = sw / 2; const win = Math.round(sw * 0.22);           // ventana más densa = la cara
+  for (let x = 0; x + win < sw; x++) { let n = 0; for (let i = x; i < x + win; i++) n += col[i]; if (n > best) { best = n; bx = x + win / 2; } }
+  const PADJ = PORTRAIT_ADJ[ch.id] || {};
+  const k = im.width / sw, span = (neckY - y0) * k;
+  let sz = span * 1.12 * (PADJ.z || 1), cy = (y0 * k + span * 0.55) + (PADJ.dy || 0) * span, cx = bx * k + (PADJ.dx || 0) * span;
+  if (PADJ.cx != null) { cx = PADJ.cx * im.width; cy = PADJ.cy * im.height; sz = PADJ.s * im.height; }   // la cabeza está lejos del cuerpo (Viper)
   const flip = facing * (ch.art && ch.art.flip ? -1 : 1);
   g.translate(64, 64); g.scale(flip, 1);
   g.drawImage(im, cx - sz / 2, cy - sz / 2, sz, sz, -64, -64, 128, 128);
@@ -5896,7 +5922,8 @@ function drawMoveList(f, x, align) {             // lista de movimientos (en la 
   const c = f.char, lines = [[c.name.toUpperCase(), "#ffd24a"]];
   for (const m of MOTIONS) {
     const sp = spOf(c, m.slot);
-    const lab = f.facing < 0 ? m.label.replace(/[←→]/g, (ch) => ch === "←" ? "→" : "←") : m.label;   // flechas según hacia dónde mira
+    const lab0 = (sp && sp.label) || m.label;
+    const lab = f.facing < 0 ? lab0.replace(/[←→]/g, (ch) => ch === "←" ? "→" : "←") : lab0;   // flechas según hacia dónde mira
     if (sp) lines.push([sp.name, "#eef2ff"], ["  " + lab, "#8fd8ff"]);
   }
   if (c.th) lines.push([c.th.name, "#eef2ff"], ["  ↓ + Golpe suave", "#8fd8ff"]);
@@ -6234,8 +6261,30 @@ function puppet(char, facing, t) {
 
 /* ============================================================ GO */
 // gancho de pruebas: sólo existe si la URL termina en #debug
-if (/debug/.test(location.hash)) window.__dbg = { game, beginRound, ZEROIN, update, render, doFatality, get FAT() { return FAT; }, get debris() { return debris; }, BUF, startAudio, AUDIO_NAMES, get actx() { return actx; }, get projectiles() { return projectiles; }, get gfx() { return GFX; }, set gfx(v) { GFX = v; } };
+if (/debug/.test(location.hash)) window.__dbg = { game, beginRound, ZEROIN, update, render, doFatality, get FAT() { return FAT; }, get debris() { return debris; }, BUF, startAudio, AUDIO_NAMES, get actx() { return actx; }, get projectiles() { return projectiles; }, get gfx() { return GFX; }, portraitOf, ROSTER, set gfx(v) { GFX = v; } };
 requestAnimationFrame(frame);
+})();
+</script>
+<script>
+/* pantalla completa de verdad (sin barras del navegador): se pide al primer toque o tecla, y con el botón ⛶ */
+(function () {
+  const de = document.documentElement, btn = document.getElementById("fsBtn");
+  const can = !!(de.requestFullscreen || de.webkitRequestFullscreen);
+  if (!can) { btn.style.display = "none"; return; }               // iPhone: Safari no lo permite (se usa "Agregar a inicio")
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const enter = () => {
+    const p = (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: "hide" });
+    if (p && p.then) p.then(() => { try { screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {}); } catch (e) {} }).catch(() => {});
+  };
+  const exit = () => (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  btn.addEventListener("click", (e) => { e.stopPropagation(); isFs() ? exit() : enter(); btn.blur(); });
+  let asked = false;
+  const first = (e) => {                                          // sólo la primera vez, para no molestar después
+    if (asked || /debug/.test(location.hash) || e.target === btn) return;
+    asked = true; if (!isFs()) enter();
+  };
+  window.addEventListener("pointerdown", first, true);
+  window.addEventListener("keydown", first, true);
 })();
 </script>
 </body>
