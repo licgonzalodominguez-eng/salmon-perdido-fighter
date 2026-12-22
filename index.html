@@ -3225,6 +3225,7 @@ const FATALS2 = {
       F.spray = F.spray.filter((d) => !d.dead);
     }
     W.fo.layers = [[t < 0.7 ? (near ? "kguard" : "walk") : t < 1.0 ? "kguard" : t < 1.35 ? "crouch" : t < 0.95 + D ? "sheathe" : t < 1.9 + D ? "kspin" : "sheathe", 1]];
+    W.fo.facing = t >= 1.35 && t < 0.95 + D ? -f : null;               // el dibujo de envainar mira al revés: antes del corte, de frente al rival
     at(F, 2.3 + D, "click", () => sfx.f("f_sheathe", 1));
     L.fo.layers = [["base", 1]];
     L.fo.dx = t < 0.95 + D ? Math.sin(t * 9) * 2 : 0;
